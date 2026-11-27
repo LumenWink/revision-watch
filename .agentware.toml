@@ -1,0 +1,2 @@
+track = "Research & Study"
+pitch = "An offline agent that updates only the verified research deadline, preserves the evidence, and stops before it can make another change."
