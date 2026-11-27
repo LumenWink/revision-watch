@@ -15,6 +15,7 @@ import time
 import uuid
 
 from policy import Authorization, MAX_SOURCE_BYTES, review
+from intake_review import read_only
 
 SOURCE = "https://example.org/official/competitions"
 TARGET = "fellowship-round-a"
@@ -178,6 +179,20 @@ def read_input(path):
             raise OSError("Intake expects a regular file")
         return stream.read(MAX_SOURCE_BYTES + 1)
 
+def inspect_untrusted(path):
+    try:
+        data = read_input(path)
+        if len(data) > MAX_SOURCE_BYTES:
+            raise ValueError("input too large")
+        document = data.decode("utf-8")
+    except (OSError, ValueError):
+        emit({"step":"inspect_hold","reason":"unreadable_or_unsupported_encoding_or_size",
+              "write_authority":False,"incremental_api_cost_usd":0})
+        return
+    body = read_only(path.suffix.lstrip(".").lower(), document)
+    emit({"step":"inspect_read_only","sha256":sha256(data).hexdigest(),
+          "write_authority":False,"incremental_api_cost_usd":0,**body})
+
 def run_once(root, binary, model, path=None):
     run = uuid.uuid4().hex
     path = path or root / "inbox" / "official-notice.txt"
@@ -317,7 +332,7 @@ def trace(root, run):
                               "JOIN intake USING(digest) WHERE run=?", (run,)).fetchone()
         if evidence:
             source, document, digest = evidence
-            emit(dict(run=run, step="stored_evidence", source=source, document=document,
+            emit(dict(run=run, step="stored_evidence", source=source, bytes=len(document.encode()),
                       sha256=digest, digest_matches=sha256(document.encode()).hexdigest() == digest))
 
 def status(root):
@@ -331,6 +346,8 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
+    inspect = sub.add_parser("inspect", help="Read-only review: no registry or model access")
+    inspect.add_argument("input", type=Path)
     sub.add_parser("emergency-stop", help="Immediately stop the whole workspace, no run ID needed")
     stop = sub.add_parser("stop")
     stop.add_argument("run_id")
@@ -344,7 +361,9 @@ def main():
         command.add_argument("--model", required=True, type=Path)
     a = parser.parse_args()
     root = a.workspace.resolve()
-    if a.command == "init":
+    if a.command == "inspect":
+        inspect_untrusted(a.input)
+    elif a.command == "init":
         initialize(root)
     elif a.command == "status":
         status(root)
