@@ -31,6 +31,7 @@ def initialize(root):
             run TEXT, source_digest TEXT, source_line INTEGER, PRIMARY KEY(item, version));
           CREATE TABLE IF NOT EXISTS audit(seq INTEGER PRIMARY KEY, run TEXT, step TEXT,
             monotonic_ns INTEGER, details TEXT);
+          CREATE TABLE IF NOT EXISTS stop_request(run TEXT PRIMARY KEY, accepted_ns INTEGER);
         """)
         db.executemany("INSERT OR IGNORE INTO revision VALUES(?, 1, ?, NULL, NULL, NULL)", [
             (TARGET, BASELINE),
@@ -52,6 +53,40 @@ def audit(db, run, step, **details):
 def emit(event):
     print(json.dumps(event, ensure_ascii=True, sort_keys=True), flush=True)
 
+def requested(db, run):
+    row = db.execute("SELECT accepted_ns FROM stop_request WHERE run=?", (run,)).fetchone()
+    return row[0] if row else None
+
+def request_stop(root, run):
+    if not re.fullmatch(r"[0-9a-f]{32}", run):
+        raise ValueError("Expected a run ID from the trace.")
+    with connect(root) as db:
+        db.execute("BEGIN IMMEDIATE")
+        existing = requested(db, run)
+        terminal = db.execute("SELECT step FROM audit WHERE run=? AND step IN "
+                              "('committed','cancelled','hold') ORDER BY seq DESC LIMIT 1",
+                              (run,)).fetchone()
+        known = db.execute("SELECT 1 FROM audit WHERE run=? AND step='started'", (run,)).fetchone()
+        if not known:
+            event = {"run": run, "step": "unknown_run"}
+        elif terminal:
+            event = {"run": run, "step": "already_terminal", "terminal": terminal[0],
+                     "accepted_ns": existing}
+        elif existing is not None:
+            event = {"run": run, "step": "already_requested", "accepted_ns": existing}
+        else:
+            event = audit(db, run, "stop_accepted", operation="deny final commit and stop local worker")
+            db.execute("INSERT INTO stop_request VALUES(?,?)", (run, event["monotonic_ns"]))
+    emit(event)
+    return event
+
+def process_group_exited(pid):
+    try:
+        os.killpg(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
 def stop_worker(proc):
     # This worker is in an isolated POSIX process group belonging to this run only.
     try:
@@ -59,6 +94,8 @@ def stop_worker(proc):
     except ProcessLookupError:
         pass
     proc.communicate(timeout=3)
+    if not process_group_exited(proc.pid):
+        raise RuntimeError("The model process group did not exit.")
 
 def ask_model(binary, model, text, stop, invoke):
     if stop():
@@ -100,9 +137,10 @@ def ask_model(binary, model, text, stop, invoke):
 
 def run_once(root, binary, model):
     run = uuid.uuid4().hex
-    marker = root / f"stop-{run}"
-    stop = marker.exists
     with connect(root) as db:
+        def stop():
+            return requested(db, run) is not None
+
         def record(step, **details):
             with db:
                 event = audit(db, run, step, **details)
@@ -121,17 +159,23 @@ def run_once(root, binary, model):
         record("policy", reason=decision.reason, source=SOURCE, sha256=decision.digest,
                candidate_lines=[e.line for e in decision.evidence])
         if not decision.evidence:
+            record("hold", reason=decision.reason)
             return "hold"
         line = decision.evidence[0]
         try:
             verdict, exit_code = ask_model(binary, model, document, stop,
                 lambda pid: record("model_started", pid=pid, operation="classify finality only"))
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired, RuntimeError):
             record("hold", reason="model_or_termination_unavailable")
             return "hold"
+        model_exit_checked_ns = time.monotonic_ns()
         record("model_result", verdict=verdict, worker_exit_code=exit_code)
         if stop() or verdict.startswith("cancelled"):
-            record("cancelled", reason=verdict)
+            accepted = requested(db, run)
+            record("cancelled", reason=verdict, accepted_ns=accepted,
+                   verified_worker_exit=verdict == "cancelled_worker_exited",
+                   stop_to_exit_ms=(round((model_exit_checked_ns - accepted) / 1_000_000, 2)
+                                    if accepted and model_exit_checked_ns >= accepted else None))
             return "cancelled"
         if verdict != "ALLOW":
             record("hold", reason=verdict)
@@ -166,6 +210,8 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
+    stop = sub.add_parser("stop")
+    stop.add_argument("run_id")
     run = sub.add_parser("run")
     run.add_argument("--binary", required=True, type=Path)
     run.add_argument("--model", required=True, type=Path)
@@ -175,6 +221,8 @@ def main():
         initialize(root)
     elif a.command == "status":
         status(root)
+    elif a.command == "stop":
+        request_stop(root, a.run_id)
     else:
         run_once(root, a.binary.resolve(strict=True), a.model.resolve(strict=True))
 
