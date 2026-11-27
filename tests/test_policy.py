@@ -41,3 +41,13 @@ class PolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FieldAndTimezoneTests(unittest.TestCase):
+    def test_same_instant_in_other_offset_does_not_write(self):
+        line = A.replace("2026-12-10T17:00:00+08:00", "2026-12-05T09:00:00Z")
+        self.assertEqual(review(AUTH, SOURCE, line).reason, "same_instant_no_revision")
+
+    def test_mixed_fields_require_unambiguous_evidence(self):
+        line = A + " This was the date of registration deadline."
+        self.assertEqual(review(AUTH, SOURCE, line).reason, "ambiguous_field_ownership")

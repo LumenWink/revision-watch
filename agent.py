@@ -1,11 +1,15 @@
 """Zero-network, sandboxed demo of an unattended deadline revision."""
 import argparse
+from hashlib import sha256
+from contextlib import contextmanager
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import signal
 import sqlite3
+import stat
 import subprocess
 import time
 import uuid
@@ -32,10 +36,16 @@ def initialize(root):
           CREATE TABLE IF NOT EXISTS audit(seq INTEGER PRIMARY KEY, run TEXT, step TEXT,
             monotonic_ns INTEGER, details TEXT);
           CREATE TABLE IF NOT EXISTS stop_request(run TEXT PRIMARY KEY, accepted_ns INTEGER);
+          CREATE TABLE IF NOT EXISTS intake(digest TEXT PRIMARY KEY, run TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS source_evidence(digest TEXT PRIMARY KEY, source TEXT NOT NULL,
+            document TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS control(name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+          INSERT OR IGNORE INTO control VALUES('paused',0);
         """)
         db.executemany("INSERT OR IGNORE INTO revision VALUES(?, 1, ?, NULL, NULL, NULL)", [
             (TARGET, BASELINE),
             ("fellowship-round-b", "2026-12-08T17:00:00+08:00"),
+            ("fellowship-registration", "2026-12-05T17:00:00+08:00"),
             ("internal-prep", "2026-12-03T17:00:00+08:00"),
         ])
 
@@ -57,6 +67,9 @@ def requested(db, run):
     row = db.execute("SELECT accepted_ns FROM stop_request WHERE run=?", (run,)).fetchone()
     return row[0] if row else None
 
+def paused(db):
+    return db.execute("SELECT value FROM control WHERE name='paused'").fetchone()[0] == 1
+
 def request_stop(root, run):
     if not re.fullmatch(r"[0-9a-f]{32}", run):
         raise ValueError("Expected a run ID from the trace.")
@@ -77,6 +90,7 @@ def request_stop(root, run):
         else:
             event = audit(db, run, "stop_accepted", operation="deny final commit and stop local worker")
             db.execute("INSERT INTO stop_request VALUES(?,?)", (run, event["monotonic_ns"]))
+            db.execute("UPDATE control SET value=1 WHERE name='paused'")
     emit(event)
     return event
 
@@ -125,7 +139,10 @@ def ask_model(binary, model, text, stop, invoke):
             except subprocess.TimeoutExpired:
                 continue
         if stop():
-            return "cancelled_worker_exited", proc.returncode
+            if not process_group_exited(proc.pid):
+                stop_worker(proc)
+                return "cancelled_worker_exited", proc.returncode
+            return "cancelled_after_natural_exit", proc.returncode
         if proc.returncode != 0 or len(out) > 256:
             return "model_failed", proc.returncode
         match = re.fullmatch(r"(ALLOW|HOLD)(?:\s+\[end of text\])?",
@@ -135,51 +152,83 @@ def ask_model(binary, model, text, stop, invoke):
         if proc.poll() is None:
             stop_worker(proc)
 
-def run_once(root, binary, model):
+def read_input(path):
+    # Only regular local files from the configured intake. Never follow a symlink,
+    # open a device, or wait on a FIFO. The producer publishes by atomic rename.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError("Intake expects a regular file")
+        return stream.read(MAX_SOURCE_BYTES + 1)
+
+def run_once(root, binary, model, path=None):
     run = uuid.uuid4().hex
+    path = path or root / "inbox" / "official-notice.txt"
+    try:
+        raw = read_input(path)
+    except OSError:
+        return "input_unavailable"
+    digest = sha256(raw).hexdigest()
     with connect(root) as db:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if paused(db):
+                return "paused"
+            if not db.execute("INSERT OR IGNORE INTO intake VALUES(?,?)", (digest, run)).rowcount:
+                return "duplicate"
+            start = audit(db, run, "started", item=TARGET, sha256=digest,
+                          input_name=path.name, operation="read a local trusted-intake notice")
+        emit(start)
+
         def stop():
-            return requested(db, run) is not None
+            return requested(db, run) is not None or paused(db)
 
         def record(step, **details):
             with db:
+                db.execute("BEGIN IMMEDIATE")
+                if step == "hold" and stop():
+                    step = "cancelled"
+                    details = {**details, "accepted_ns": requested(db, run)}
                 event = audit(db, run, step, **details)
             emit(event)
+            return event["step"]
 
-        record("started", item=TARGET, operation="read a local trusted-intake notice")
         version, baseline = current(db, TARGET)
         auth = Authorization(TARGET, "Fellowship Round A", "submission deadline", SOURCE, baseline, version)
         try:
-            with (root / "inbox" / "official-notice.txt").open("rb") as handle:
-                document = handle.read(MAX_SOURCE_BYTES + 1).decode("utf-8")
-        except (OSError, UnicodeError):
-            record("hold", reason="source_unavailable")
-            return "hold"
+            if len(raw) > MAX_SOURCE_BYTES:
+                raise ValueError("intake size limit")
+            document = raw.decode("utf-8")
+        except (ValueError, UnicodeError):
+            return record("hold", reason="unsupported_input", captured_prefix_sha256=digest)
+        with db:
+            db.execute("INSERT OR IGNORE INTO source_evidence VALUES(?,?,?)", (digest, SOURCE, document))
         decision = review(auth, SOURCE, document)
         record("policy", reason=decision.reason, source=SOURCE, sha256=decision.digest,
                candidate_lines=[e.line for e in decision.evidence])
         if not decision.evidence:
-            record("hold", reason=decision.reason)
-            return "hold"
+            return record("hold", reason=decision.reason)
         line = decision.evidence[0]
         try:
             verdict, exit_code = ask_model(binary, model, document, stop,
                 lambda pid: record("model_started", pid=pid, operation="classify finality only"))
         except (OSError, subprocess.TimeoutExpired, RuntimeError):
-            record("hold", reason="model_or_termination_unavailable")
-            return "hold"
+            return record("hold", reason="model_or_termination_unavailable",
+                          verified_worker_exit=False)
         model_exit_checked_ns = time.monotonic_ns()
         record("model_result", verdict=verdict, worker_exit_code=exit_code)
         if stop() or verdict.startswith("cancelled"):
             accepted = requested(db, run)
             record("cancelled", reason=verdict, accepted_ns=accepted,
-                   verified_worker_exit=verdict == "cancelled_worker_exited",
+                   verified_worker_exit=(verdict == "cancelled_worker_exited"
+                                         or verdict == "cancelled_after_natural_exit"),
+                   worker_exit_code=exit_code,
                    stop_to_exit_ms=(round((model_exit_checked_ns - accepted) / 1_000_000, 2)
-                                    if accepted and model_exit_checked_ns >= accepted else None))
+                                    if verdict == "cancelled_worker_exited" and accepted
+                                    and model_exit_checked_ns >= accepted else None))
             return "cancelled"
         if verdict != "ALLOW":
-            record("hold", reason=verdict)
-            return "hold"
+            return record("hold", reason=verdict)
 
         # No independent worker can write the registry. Serialize validation and final mutation.
         with db:
@@ -199,9 +248,64 @@ def run_once(root, binary, model):
         emit(event)
         return event["step"]
 
+def watch(root, binary, model, idle):
+    with connect(root) as db:
+        if paused(db):
+            emit({"step": "watch_paused", "reason": "persisted emergency stop"})
+            return
+        emit({"step": "watch_ready", "intake": "inbox/*.notice.txt", "incremental_api_cost_usd": 0})
+        deadline = time.monotonic() + idle if idle else None
+        seen = {}
+        while deadline is None or time.monotonic() < deadline:
+            if paused(db):
+                emit({"step": "watch_paused", "reason": "persisted emergency stop"})
+                return
+            for path in sorted((root / "inbox").glob("*.notice.txt")):
+                try:
+                    st = path.lstat()
+                    key = (st.st_ino, st.st_mtime_ns, st.st_size)
+                except FileNotFoundError:
+                    continue
+                if seen.get(path.name) == key:
+                    continue
+                seen[path.name] = key
+                outcome = run_once(root, binary, model, path)
+                if outcome == "paused" or paused(db):
+                    break
+                if outcome != "duplicate" and deadline is not None:
+                    deadline = time.monotonic() + idle
+            time.sleep(0.12)
+
+@contextmanager
+def one_supervisor(root):
+    # O_NOFOLLOW keeps workspace lock scope local. The OS releases the lock on
+    # exit. Claimed but unfinished content is never implicitly retried.
+    fd = os.open(root / "supervisor.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDWR, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("Expected a regular supervisor lock")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+def trace(root, run):
+    if not re.fullmatch(r"[0-9a-f]{32}", run):
+        raise ValueError("Expected a run ID from the trace.")
+    with connect(root) as db:
+        for seq, step, moment, raw in db.execute(
+                "SELECT seq,step,monotonic_ns,details FROM audit WHERE run=? ORDER BY seq", (run,)):
+            emit(dict(run=run, seq=seq, step=step, monotonic_ns=moment, **json.loads(raw)))
+        evidence = db.execute("SELECT source,document,digest FROM source_evidence "
+                              "JOIN intake USING(digest) WHERE run=?", (run,)).fetchone()
+        if evidence:
+            source, document, digest = evidence
+            emit(dict(run=run, step="stored_evidence", source=source, document=document,
+                      sha256=digest, digest_matches=sha256(document.encode()).hexdigest() == digest))
+
 def status(root):
     with connect(root) as db:
-        print(json.dumps({item: current(db, item) for item in (TARGET,"fellowship-round-b","internal-prep")},
+        print(json.dumps({item: current(db, item) for item in (TARGET,"fellowship-round-b","fellowship-registration","internal-prep")},
                          indent=2, sort_keys=True))
 
 def main():
@@ -212,9 +316,14 @@ def main():
     sub.add_parser("status")
     stop = sub.add_parser("stop")
     stop.add_argument("run_id")
+    audit_trace = sub.add_parser("trace")
+    audit_trace.add_argument("run_id")
     run = sub.add_parser("run")
-    run.add_argument("--binary", required=True, type=Path)
-    run.add_argument("--model", required=True, type=Path)
+    listener = sub.add_parser("watch")
+    listener.add_argument("--idle-seconds", type=float, default=0, help="0 listens until stopped")
+    for command in (run, listener):
+        command.add_argument("--binary", required=True, type=Path)
+        command.add_argument("--model", required=True, type=Path)
     a = parser.parse_args()
     root = a.workspace.resolve()
     if a.command == "init":
@@ -223,8 +332,21 @@ def main():
         status(root)
     elif a.command == "stop":
         request_stop(root, a.run_id)
+    elif a.command == "trace":
+        trace(root, a.run_id)
     else:
-        run_once(root, a.binary.resolve(strict=True), a.model.resolve(strict=True))
+        binary = a.binary.resolve(strict=True)
+        model = a.model.resolve(strict=True)
+        try:
+            with one_supervisor(root):
+                if a.command == "watch":
+                    if not 0 <= a.idle_seconds <= 3600:
+                        parser.error("--idle-seconds must be 0 to 3600")
+                    watch(root, binary, model, a.idle_seconds)
+                else:
+                    run_once(root, binary, model)
+        except BlockingIOError:
+            parser.error("A supervisor is already running in this workspace")
 
 if __name__ == "__main__":
     main()
