@@ -1,0 +1,16 @@
+{
+  "archive_sha256": "4da3e72c814b42d6537c049775c1110d4caaff4c9090fe65ea2224ad86452c0b",
+  "network_probe": "socket creation denied by kernel",
+  "commit": "df31518de82e026f5363a8c13d09acd9efe11fb3",
+  "case": "11",
+  "source_sha256": "812921360bd63af2186e720a15c150fde005851b7292ef9ad8d27f8baec710e2",
+  "explicit_operator_command": "file-note",
+  "deadline_registry_unchanged": true,
+  "flagged_lines": [
+    10
+  ],
+  "filed": "study_note_filed",
+  "archived_digest_count": 1,
+  "output_marker": false,
+  "source_unchanged": true
+}
