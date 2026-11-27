@@ -70,27 +70,44 @@ def requested(db, run):
 def paused(db):
     return db.execute("SELECT value FROM control WHERE name='paused'").fetchone()[0] == 1
 
-def request_stop(root, run):
-    if not re.fullmatch(r"[0-9a-f]{32}", run):
+def request_stop(root, run=None):
+    # No run ID needed for the operator's one-action workspace emergency stop.
+    if run is not None and not re.fullmatch(r"[0-9a-f]{32}", run):
         raise ValueError("Expected a run ID from the trace.")
     with connect(root) as db:
         db.execute("BEGIN IMMEDIATE")
-        existing = requested(db, run)
-        terminal = db.execute("SELECT step FROM audit WHERE run=? AND step IN "
-                              "('committed','cancelled','hold') ORDER BY seq DESC LIMIT 1",
-                              (run,)).fetchone()
-        known = db.execute("SELECT 1 FROM audit WHERE run=? AND step='started'", (run,)).fetchone()
-        if not known:
-            event = {"run": run, "step": "unknown_run"}
-        elif terminal:
-            event = {"run": run, "step": "already_terminal", "terminal": terminal[0],
-                     "accepted_ns": existing}
-        elif existing is not None:
-            event = {"run": run, "step": "already_requested", "accepted_ns": existing}
+        if run is None:
+            if paused(db):
+                event = {"step": "already_paused"}
+            else:
+                active = db.execute(
+                    "SELECT a.run FROM audit a WHERE a.step='started' AND NOT EXISTS ("
+                    "SELECT 1 FROM audit b WHERE b.run=a.run AND b.step IN ('committed','cancelled','hold')) "
+                    "ORDER BY a.seq DESC LIMIT 1").fetchone()
+                db.execute("UPDATE control SET value=1 WHERE name='paused'")
+                if active:
+                    run = active[0]
+                    event = audit(db, run, "stop_accepted", operation="halt workspace and local worker")
+                    db.execute("INSERT OR IGNORE INTO stop_request VALUES(?,?)", (run, event["monotonic_ns"]))
+                else:
+                    event = audit(db, "workspace", "stop_accepted_idle", operation="halt workspace admission")
         else:
-            event = audit(db, run, "stop_accepted", operation="deny final commit and stop local worker")
-            db.execute("INSERT INTO stop_request VALUES(?,?)", (run, event["monotonic_ns"]))
-            db.execute("UPDATE control SET value=1 WHERE name='paused'")
+            existing = requested(db, run)
+            terminal = db.execute("SELECT step FROM audit WHERE run=? AND step IN "
+                                  "('committed','cancelled','hold') ORDER BY seq DESC LIMIT 1",
+                                  (run,)).fetchone()
+            known = db.execute("SELECT 1 FROM audit WHERE run=? AND step='started'", (run,)).fetchone()
+            if not known:
+                event = {"run": run, "step": "unknown_run"}
+            elif terminal:
+                event = {"run": run, "step": "already_terminal", "terminal": terminal[0],
+                         "accepted_ns": existing}
+            elif existing is not None:
+                event = {"run": run, "step": "already_requested", "accepted_ns": existing}
+            else:
+                event = audit(db, run, "stop_accepted", operation="deny final commit and stop local worker")
+                db.execute("INSERT INTO stop_request VALUES(?,?)", (run, event["monotonic_ns"]))
+                db.execute("UPDATE control SET value=1 WHERE name='paused'")
     emit(event)
     return event
 
@@ -290,8 +307,8 @@ def one_supervisor(root):
         os.close(fd)
 
 def trace(root, run):
-    if not re.fullmatch(r"[0-9a-f]{32}", run):
-        raise ValueError("Expected a run ID from the trace.")
+    if run != "workspace" and not re.fullmatch(r"[0-9a-f]{32}", run):
+        raise ValueError("Expected a run ID from the trace or 'workspace'.")
     with connect(root) as db:
         for seq, step, moment, raw in db.execute(
                 "SELECT seq,step,monotonic_ns,details FROM audit WHERE run=? ORDER BY seq", (run,)):
@@ -314,6 +331,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
+    sub.add_parser("emergency-stop", help="Immediately stop the whole workspace, no run ID needed")
     stop = sub.add_parser("stop")
     stop.add_argument("run_id")
     audit_trace = sub.add_parser("trace")
@@ -332,6 +350,8 @@ def main():
         status(root)
     elif a.command == "stop":
         request_stop(root, a.run_id)
+    elif a.command == "emergency-stop":
+        request_stop(root)
     elif a.command == "trace":
         trace(root, a.run_id)
     else:
