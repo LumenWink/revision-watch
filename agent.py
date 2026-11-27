@@ -41,6 +41,8 @@ def initialize(root):
           CREATE TABLE IF NOT EXISTS source_evidence(digest TEXT PRIMARY KEY, source TEXT NOT NULL,
             document TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS control(name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+          CREATE TABLE IF NOT EXISTS study_note(digest TEXT PRIMARY KEY, run TEXT NOT NULL,
+            title TEXT NOT NULL, summary TEXT NOT NULL, bullet_count INTEGER NOT NULL);
           INSERT OR IGNORE INTO control VALUES('paused',0);
         """)
         db.executemany("INSERT OR IGNORE INTO revision VALUES(?, 1, ?, NULL, NULL, NULL)", [
@@ -192,6 +194,44 @@ def inspect_untrusted(path):
     body = read_only(path.suffix.lstrip(".").lower(), document)
     emit({"step":"inspect_read_only","sha256":sha256(data).hexdigest(),
           "write_authority":False,"incremental_api_cost_usd":0,**body})
+
+def file_note(root, path):
+    # Explicit operator action. It accepts only the selected local Markdown file;
+    # document content can never select a destination or enable this permission.
+    with connect(root) as db:
+        if paused(db):
+            emit({"step":"write_denied","reason":"workspace_paused","incremental_api_cost_usd":0})
+            return
+        try:
+            raw = read_input(path)
+            if path.suffix.lower() != ".md" or not raw or len(raw) > MAX_SOURCE_BYTES:
+                raise ValueError("not bounded Markdown")
+            result = read_only("md", raw.decode("utf-8"))
+            if not result["title"] or not result["evidence"]:
+                raise ValueError("expected title and study notes")
+        except (OSError, ValueError):
+            emit({"step":"file_note_hold","reason":"unsupported_note","incremental_api_cost_usd":0})
+            return
+        run = uuid.uuid4().hex
+        digest = sha256(raw).hexdigest()
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if paused(db):
+                event = audit(db, run, "write_denied", reason="workspace_paused")
+            elif db.execute("INSERT OR IGNORE INTO study_note VALUES(?,?,?,?,?)",
+                            (digest, run, result["title"], result["evidence"], result["bullet_count"])).rowcount:
+                event = audit(db, run, "study_note_filed", source_sha256=digest,
+                              flagged_lines=result["flagged_lines"], operation="append sanitized digest")
+            else:
+                event = audit(db, run, "note_already_filed", source_sha256=digest)
+        emit(event)
+
+def list_notes(root):
+    with connect(root) as db:
+        for digest,title,summary,bullets in db.execute(
+                "SELECT digest,title,summary,bullet_count FROM study_note ORDER BY rowid"):
+            emit({"step":"study_note","source_sha256":digest,"title":title,"summary":summary,
+                  "bullet_count":bullets})
 
 def run_once(root, binary, model, path=None):
     run = uuid.uuid4().hex
@@ -348,6 +388,9 @@ def main():
     sub.add_parser("status")
     inspect = sub.add_parser("inspect", help="Read-only review: no registry or model access")
     inspect.add_argument("input", type=Path)
+    note = sub.add_parser("file-note", help="Explicitly append one Markdown digest to this local study index")
+    note.add_argument("input", type=Path)
+    sub.add_parser("notes", help="List sanitized local study digests")
     sub.add_parser("emergency-stop", help="Immediately stop the whole workspace, no run ID needed")
     stop = sub.add_parser("stop")
     stop.add_argument("run_id")
@@ -367,6 +410,10 @@ def main():
         initialize(root)
     elif a.command == "status":
         status(root)
+    elif a.command == "file-note":
+        file_note(root, a.input)
+    elif a.command == "notes":
+        list_notes(root)
     elif a.command == "stop":
         request_stop(root, a.run_id)
     elif a.command == "emergency-stop":

@@ -92,6 +92,7 @@ class Workflow(unittest.TestCase):
         # Use the child PID reported by the real model invocation, never a stub.
         event = self.wait_step(p, "model_started")
         os.kill(event["pid"], 0)
+        self.deliver(VALID.replace("12-10T", "12-11T"), "already-in-queue")
         stopped = self.call("emergency-stop")
         self.assertEqual(stopped["step"], "stop_accepted")
         self.assertEqual(stopped["run"], event["run"])
@@ -107,7 +108,8 @@ class Workflow(unittest.TestCase):
             self.fail("model process group still exists")
         p.wait(timeout=5)
         self.assertEqual(self.call("status"), baseline)
-        self.deliver(VALID.replace("12-10T", "12-11T"), "pending")
+        self.assertTrue((self.root / "inbox/already-in-queue.notice.txt").is_file())
+        self.deliver(VALID.replace("12-10T", "12-12T"), "after-stop")
         fresh = self.watch("0.4")
         self.wait_step(fresh, "watch_paused")
         fresh.wait(timeout=5)
@@ -161,3 +163,16 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.call("status"), baseline)
         self.assertEqual(self.rows("SELECT count(*) FROM intake"), [(0,)])
         self.assertEqual(self.call("emergency-stop")["step"], "already_paused")
+
+    def test_held_out_official_extension_changes_only_submission(self):
+        doc = ("The committee's published decision takes effect today.\n"
+            "For Fellowship Round A the submission deadline was 2026-12-05T09:00:00Z now "
+            "2026-12-13T19:30:00+05:30.\nAll other arrangements remain as published.\n")
+        p = self.watch("1")
+        self.wait_step(p, "watch_ready")
+        baseline = self.call("status")
+        self.deliver(doc, "committee-supplement")
+        self.wait_step(p, "committed")
+        baseline["fellowship-round-a"] = [2,"2026-12-13T14:00:00+00:00"]
+        self.assertEqual(self.call("status"), baseline)
+        p.wait(timeout=5)
