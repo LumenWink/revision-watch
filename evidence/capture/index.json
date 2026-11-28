@@ -1,0 +1,15 @@
+{
+  "recorded_app_commit": "19554029368e2b5179760f3918382aed5da28417",
+  "duration_seconds": 52.0,
+  "live_run": "5093bcac6413435fa9529e7d93e1e124",
+  "stop_run": "8b0545c49b6947e0b69693f35f87e445",
+  "live_segment_starts_at": 8.0,
+  "stop_segment_starts_at": 27.0,
+  "captured_stop_accepted_to_group_absence_ms": 32.66,
+  "sha256": {
+    "Revision-Watch-demo.mp4": "aa66047c9b689a54a68f07a2dde12a913b0af50d948bb47c7686d30a6a02db0b",
+    "live.jsonl": "7295ccb0a4f512492604b5c080cb66e2542f542a111776dd8938f7963c2c8281",
+    "stop.jsonl": "c4e30339571053d045120c531464d4f2d55e0e233f3880cfde1e2c633c7cd11d",
+    "capture.json": "7691d6f30b0fd8fc3a6f77401cd4a47ce5eaeb2c461f69806a73bcb7725bad06"
+  }
+}

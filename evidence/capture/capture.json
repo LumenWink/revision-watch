@@ -1,0 +1,112 @@
+{
+  "opening": {
+    "events": [],
+    "duration": 8.0,
+    "upper_frame_lag_s": 0.2108
+  },
+  "live": {
+    "events": [
+      {
+        "step": "baseline",
+        "elapsed_s": 1.7277
+      },
+      {
+        "step": "watch_ready",
+        "elapsed_s": 1.7865
+      },
+      {
+        "step": "fixture_delivered",
+        "elapsed_s": 1.7871
+      },
+      {
+        "step": "started",
+        "elapsed_s": 1.9106
+      },
+      {
+        "step": "policy",
+        "elapsed_s": 1.9163
+      },
+      {
+        "step": "model_started",
+        "elapsed_s": 1.922
+      },
+      {
+        "step": "model_result",
+        "elapsed_s": 3.8568
+      },
+      {
+        "step": "committed",
+        "elapsed_s": 3.8596
+      },
+      {
+        "step": "verified_registry",
+        "elapsed_s": 6.01
+      }
+    ],
+    "exit": 0,
+    "finished_elapsed_s": 6.0161,
+    "duration": 19.0,
+    "upper_frame_lag_s": 0.0846
+  },
+  "stop": {
+    "events": [
+      {
+        "step": "registry_before_stop_replay",
+        "elapsed_s": 1.7862
+      },
+      {
+        "step": "watch_ready",
+        "elapsed_s": 1.882
+      },
+      {
+        "step": "started",
+        "elapsed_s": 2.0078
+      },
+      {
+        "step": "policy",
+        "elapsed_s": 2.0168
+      },
+      {
+        "step": "model_started",
+        "elapsed_s": 2.0196
+      },
+      {
+        "step": "queued_file_arrived",
+        "elapsed_s": 2.0199
+      },
+      {
+        "step": "stop_accepted",
+        "elapsed_s": 2.1043
+      },
+      {
+        "step": "model_result",
+        "elapsed_s": 2.1262
+      },
+      {
+        "step": "cancelled",
+        "elapsed_s": 2.1289
+      },
+      {
+        "step": "watch_paused",
+        "elapsed_s": 2.2493
+      },
+      {
+        "step": "watch_paused",
+        "elapsed_s": 2.362
+      },
+      {
+        "step": "verified_stop",
+        "elapsed_s": 2.4513
+      }
+    ],
+    "exit": 0,
+    "finished_elapsed_s": 2.4587,
+    "duration": 16.0,
+    "upper_frame_lag_s": 0.0835
+  },
+  "close": {
+    "events": [],
+    "duration": 9.0,
+    "upper_frame_lag_s": 0.1085
+  }
+}

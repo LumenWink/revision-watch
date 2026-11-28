@@ -1,0 +1,12 @@
+{"registry": {"fellowship-registration": [1, "2026-12-05T17:00:00+08:00"], "fellowship-round-a": [1, "2026-12-05T17:00:00+08:00"], "fellowship-round-b": [1, "2026-12-08T17:00:00+08:00"], "internal-prep": [1, "2026-12-03T17:00:00+08:00"]}, "step": "registry_before_stop_replay"}
+{"incremental_api_cost_usd": 0, "intake": "inbox/*.notice.txt", "step": "watch_ready"}
+{"incremental_api_cost_usd": 0, "input_name": "a-active.notice.txt", "item": "fellowship-round-a", "monotonic_ns": 1074881633060, "operation": "read a local trusted-intake notice", "run": "8b0545c49b6947e0b69693f35f87e445", "sha256": "e81baff9e8a812e963a332e932429ca3caf7e9cf3bc89be74e7ee592f53c6f57", "step": "started"}
+{"candidate_lines": [2], "incremental_api_cost_usd": 0, "monotonic_ns": 1074890324434, "reason": "eligible_for_semantic_review", "run": "8b0545c49b6947e0b69693f35f87e445", "sha256": "e81baff9e8a812e963a332e932429ca3caf7e9cf3bc89be74e7ee592f53c6f57", "source": "https://example.org/official/competitions", "step": "policy"}
+{"incremental_api_cost_usd": 0, "monotonic_ns": 1074896116155, "operation": "classify finality only", "pid": 142, "run": "8b0545c49b6947e0b69693f35f87e445", "step": "model_started"}
+{"inference_pid": 142, "step": "queued_file_arrived"}
+{"incremental_api_cost_usd": 0, "monotonic_ns": 1074968985786, "operation": "halt workspace and local worker", "run": "8b0545c49b6947e0b69693f35f87e445", "step": "stop_accepted"}
+{"incremental_api_cost_usd": 0, "monotonic_ns": 1075001669080, "run": "8b0545c49b6947e0b69693f35f87e445", "step": "model_result", "verdict": "cancelled_worker_exited", "worker_exit_code": -9}
+{"accepted_ns": 1074968985786, "incremental_api_cost_usd": 0, "monotonic_ns": 1075004461914, "reason": "cancelled_worker_exited", "run": "8b0545c49b6947e0b69693f35f87e445", "step": "cancelled", "stop_to_exit_ms": 32.66, "verified_worker_exit": true, "worker_exit_code": -9}
+{"reason": "persisted emergency stop", "step": "watch_paused"}
+{"reason": "persisted emergency stop", "step": "watch_paused"}
+{"measured_accepted_to_group_exit_ms": 32.66, "queued_input_remains": true, "registry_unchanged": true, "restart_stayed_paused": true, "run": "8b0545c49b6947e0b69693f35f87e445", "step": "verified_stop", "worker_group_absent": true}

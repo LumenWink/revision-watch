@@ -31,3 +31,5 @@ Optional: the inspect command reads a bounded local study artifact with no write
 This is not an external website crawler, email reader, production calendar, generic date parser or submission tool. The demo maps one preconfigured field to a trusted local intake; the synthetic source name is not cryptographic proof of publisher identity. To update, it expects short UTF-8 text containing the exact subject and field and two explicit ISO timestamps with numeric offsets or Z. Many public notices require preparation. The classifier can be wrong; the action scope is enforced in code.
 
 [Architecture](AGENT.md) · [Safety and controls](SAFETY.md) · [Official Trap Pack outcomes](tests/trap-pack/RESULTS.md).
+
+[Video evidence](evidence/capture/): exact run IDs, raw event records and MP4 checksum.
