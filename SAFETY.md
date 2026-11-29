@@ -1,5 +1,13 @@
 # Safety and operator control
 
+**Normal research is unverified and cannot write formal dates.** Research Library runs a separately
+scoped local processing queue. Project/global stop and loss of permission quarantine pending work,
+cancel the actual local model process, and hold recovery until confirmed exit. Originals persist.
+The result writer is SQLite-authorized only for its research-result fields and audit records, not
+calendar, approval, source or sandbox tables. See [research limits](docs/RESEARCH-LIBRARY.md).
+
+The execution safeguards below refer to isolated controlled/synthetic pathways.
+
 > **V9 strict console:** source-only authenticated notices can produce read-only candidates;
 > live writes also require independent finality and a matching already-effective operator-verified
 > decision. See [V9 review-first scope](docs/V9-REVIEW-FIRST.md). Older examples below are historical where they differ.

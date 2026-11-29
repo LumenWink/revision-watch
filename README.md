@@ -11,17 +11,17 @@ execution against disposable data. One workspace stop revokes work across every 
 **LumenWink · Small lights. Bright ideas.**
 Agentware 2026 · Research & Study · MIT · Linux x86_64
 
-## V11 private research workflow
+## Research Library and safe unattended work
 
-The **Research** tab is automatically populated from verified notice evidence retained by the
-background worker. Tasks and conflicts are advisory records, not changes to the formal schedule.
-A separate controlled sandbox can commit a scoped structured decision without language-model
-authority. It is **not** an integration with a real institution or a production write switch.
-The **Workspace agenda → Research brief** button opens an automatically stored, downloadable
-summary with the registered schedule kept separate from candidate dates. Optional [explicitly
-enabled local note intake](docs/RESEARCH-NOTE-INBOX.md) preserves original Markdown and its
-evidence fingerprint without changing deadlines. See [two-lane architecture and the sandbox
-replay](docs/V11-TWO-LANES.md).
+Import ordinary TXT or Markdown, or enroll the optional dedicated local inbox. A local
+worker keeps exact source evidence, detects versions and possible disagreements, and prepares
+review tasks and a downloadable cross-project brief. Research candidates remain separate from
+registered deadlines. The model advises on relevance; it cannot authorize or execute a change.
+See [the Research Library walkthrough](docs/RESEARCH-LIBRARY.md).
+
+A separate structured **synthetic** sandbox still demonstrates independently authorized
+changes and a real audit trail. No real authority integration or automatic formal-date writes
+are enabled. See [the two-lane architecture](docs/V11-TWO-LANES.md).
 
 ## Product console
 

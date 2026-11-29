@@ -1,4 +1,17 @@
-# Agent design
+# Revision Watch research and authority
+
+Track: Research & Study. The product schedules a local supervisor, not an external agent.
+The optional unsigned research library admits explicitly scoped local TXT/Markdown without
+publisher credentials, retains original bytes and evidence hashes, extracts bounded candidates,
+stores advisory review work, and feeds a cross-project brief. The pinned local Qwen model
+classifies potential material; it never creates evidence, acts on untrusted instructions, receives
+keys, or has a calendar/write tool. [Usage and boundaries](docs/RESEARCH-LIBRARY.md).
+
+The standard verified workspace never automatically writes formal dates. A separate synthetic
+simulator uses a structured, authenticated decision protocol and can commit one scoped sandbox
+change through a distinct authority. [Architecture](docs/V11-TWO-LANES.md).
+
+Historical execution details:
 
 > **Current product: real project dates are review-only.** Approval evidence is inspectable, not a
 > button that changes dates. The genuine write and stop demonstration runs against synthetic data.

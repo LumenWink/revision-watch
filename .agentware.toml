@@ -1,2 +1,2 @@
 track = "Research & Study"
-pitch = "A local research-deadline agent that prepares reviewable evidence and writes only against a separately recorded exact approval."
+pitch = "An offline research agent that turns incoming documents into cited change briefs without mistaking unverified dates for authority."
