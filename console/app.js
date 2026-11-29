@@ -73,7 +73,7 @@ async function api(path,method="GET",body={}) {
   if(method!=="GET"){
     options.headers={"Content-Type":"application/json","X-Revision-CSRF":v.csrf||""};
     options.body=JSON.stringify(body);
-  }else if(/^\/projects\/[^/]+\/(?:approvals?(?:-match)?|research)(?:\?|$)/.test(path)){
+  }else if(path.startsWith("/research-brief")||/^\/projects\/[^/]+\/(?:approvals?(?:-match)?|research)(?:\?|$)/.test(path)){
     options.headers={"X-Revision-CSRF":v.csrf||""};
   }
   let response;
@@ -530,6 +530,57 @@ for(const name of ["kind","status"])researchFilters[name].addEventListener("chan
 });
 $("research-newest").addEventListener("click",()=>{researchBefore="";void loadPanels();});
 $("research-older").addEventListener("click",()=>{if(researchNext){researchBefore=researchNext;void loadPanels();}});
+let researchBriefID=null;
+function renderBrief(data){
+  const content=$("research-brief-content"), status=$("research-brief-status"), s=data.snapshot;
+  content.replaceChildren();
+  researchBriefID=s?.id??null;
+  $("research-brief-export").disabled=!s;
+  const paused=data.collection_paused||!data.active_registered_scope;
+  status.textContent=!s?"No brief has been collected yet.":paused
+    ?"Historical snapshot. Collection is stopped or no enabled verified calendar fields are available."
+    :"Snapshot collected "+clock(s.created_ns)+" · Seven-day window starts "+fmt(s.window_from)+".";
+  if(!s)return;
+  const calendar=s.registered_calendar, candidates=s.unconfirmed_research;
+  const section=(title,note,entries,entry)=>{
+    const block=el("section",null,"brief-summary");
+    block.append(el("h3",title),el("p",note,"hint"));
+    if(!entries.length)block.append(el("p","No upcoming entries in this snapshot."));
+    else {
+      const list=el("ul");
+      for(const x of entries)list.append(el("li",entry(x)));
+      block.append(list);
+    }
+    content.append(block);
+  };
+  section("Registered calendar dates",calendar.total_fields+" tracked fields across "+calendar.total_projects+" active verified projects.",
+    calendar.upcoming,x=>fmt(x.registered_at)+" · "+x.project+" / "+x.label+" / "+x.field);
+  section("Unconfirmed research candidates",candidates.open_receipts+" open of "+candidates.candidate_receipts+" receipts · "+candidates.historical_disagreements+" historical disagreements.",
+    candidates.upcoming_candidates,x=>fmt(x.proposed)+" proposed · "+x.project+" / "+x.label+" / "+x.field);
+  content.append(el("p","The JSON retains exact timestamps, labels, scope and trace IDs. Bounded lists may not include all records.","hint"));
+}
+$("research-brief-open").addEventListener("click",async()=>{
+  const doc=$("research-brief-dialog");
+  researchBriefID=null;
+  $("research-brief-export").disabled=true;
+  $("research-brief-content").replaceChildren();
+  $("research-brief-status").textContent="Loading stored snapshot…";
+  doc.showModal();
+  try{const data=await api("/research-brief");if(doc.open)renderBrief(data);}
+  catch(e){if(doc.open)$("research-brief-status").textContent=e.message;}
+});
+$("research-brief-export").addEventListener("click",async()=>{
+  const id=researchBriefID;
+  if(!id)return;
+  try{
+    const r=await fetch("/api/research-brief?download=1&id="+id,{cache:"no-store",mode:"same-origin",
+      headers:{"X-Revision-CSRF":v.csrf||""},signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw Error("Could not download this stored snapshot.");
+    const blob=URL.createObjectURL(await r.blob()), link=el("a");
+    link.href=blob;link.download="revision-watch-research-brief.json";document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(blob),1000);
+  }catch(e){$("research-brief-status").textContent=e.message;}
+});
 const approvalLabels={active:"Active",consumed:"Used in a revision",revoked:"Revoked",expired:"Expired",stale:"Baseline changed","not-effective":"Not yet effective"};
 let approvalQuery="";
 const approvalUTC=secs=>typeof secs==="number"?new Date(secs*1000).toISOString().replace("T"," ").replace(".000Z"," UTC"):"—";

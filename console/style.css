@@ -79,3 +79,8 @@ form label:not(.check){display:grid;gap:4px;font-size:.8rem;font-weight:650;marg
 
 .research-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
 #research-items .receipt .mono{overflow-wrap:anywhere}
+
+.agenda-exports{flex-wrap:wrap}
+.brief-summary{margin:1rem 0}
+.brief-summary ul{padding-inline-start:1.5rem}
+.brief-summary li{margin:.35rem 0;overflow-wrap:anywhere}

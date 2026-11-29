@@ -31,7 +31,7 @@
       <p class="hint">Files and decisions stay here. Public checks are optional and read-only. No cloud model calls.</p>
     </section>
     <div id="workbench-view" hidden>
-      <section class="intro"><div><div class="eyebrow">WORKSPACE · LOCAL SCHEDULE</div><h1>Agenda</h1><p>See what's due, what moved, and what still needs a decision.</p></div><a id="agenda-export" class="outline local-export" href="/api/schedule.csv" download>Download schedule CSV</a></section>
+      <section class="intro"><div><div class="eyebrow">WORKSPACE · LOCAL SCHEDULE</div><h1>Agenda</h1><p>See what's due, what moved, and what still needs a decision.</p></div><div class="actions agenda-exports"><a id="agenda-export" class="outline local-export" href="/api/schedule.csv" download>Download schedule CSV</a><button id="research-brief-open" class="outline" type="button">Research brief</button></div></section>
       <section class="stats" aria-label="Workspace schedule counts">
         <article><div class="label">Due in 30 days</div><div class="number" id="agenda-soon">0</div></article><article><div class="label">Notices to check</div><div class="number" id="agenda-notices">0</div></article><article><div class="label">Web observations to review</div><div class="number" id="agenda-observations">0</div></article>
       </section>
@@ -138,6 +138,13 @@
 <label>Note (optional)<textarea name="note" rows="2" maxlength="700"></textarea></label><label id="review-more">Supplemental evidence (optional)<textarea name="evidence" rows="3" maxlength="2000"></textarea></label>
 <p class="form-error" id="review-form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="outline" id="review-cancel">Cancel</button><button type="submit" class="primary">Archive review</button></div></form></dialog>
 <dialog id="snapshot-dialog" aria-labelledby="snapshot-title"><div class="dialog-head"><h2 id="snapshot-title">Public evidence</h2><button class="outline" id="snapshot-close" type="button">Close</button></div><p class="hint" id="snapshot-meta"></p><pre id="snapshot-text" tabindex="0"></pre></dialog>
+<dialog id="research-brief-dialog" aria-labelledby="research-brief-title">
+<div class="dialog-head"><h2 id="research-brief-title">Workspace research brief</h2><button type="button" class="outline" data-close="research-brief-dialog">Close</button></div>
+<p>Registered dates and unconfirmed notice candidates are separate. This brief cannot authorize a change.</p>
+<p class="hint" id="research-brief-status" role="status"></p>
+<div id="research-brief-content"></div>
+<div class="dialog-actions"><button type="button" id="research-brief-export" class="outline" disabled>Download brief JSON</button></div>
+</dialog>
 <dialog id="approval-dialog" aria-labelledby="approval-dialog-title"><div class="dialog-head"><h2 id="approval-dialog-title">Approval evidence</h2><button class="outline" data-close="approval-dialog" type="button">Close</button></div><div id="approval-dialog-body" aria-live="polite"></div></dialog>
 <dialog id="advance-dialog" aria-labelledby="advance-title"><form id="advance-form"><div class="dialog-head"><h2 id="advance-title">Authorize one earlier revision</h2></div><p class="hint" id="advance-label"></p><p class="hint">Applies to this exact milestone and current revision. Maximum seven days earlier, one successful change, and only from a newly issued, signed notice. Re-signing identical held text does not replay it. Stopping or revoking permission cancels the grant.</p>
 <label>Grant duration<select name="ttl"><option value="900">15 minutes</option><option value="3600" selected>1 hour</option><option value="21600">6 hours</option><option value="86400">24 hours</option></select></label>

@@ -2,12 +2,12 @@
 from contextlib import contextmanager
 from hashlib import sha256
 import re
-import sqlite3
 import time
+
+import research_brief
 
 PAGE_SIZE = 20
 _BATCH = 20
-_WRITABLE = frozenset(("research_tasks", "research_conflicts"))
 _TASK_STATUS = frozenset(("all", "open", "archived"))
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS research_tasks (
@@ -39,13 +39,9 @@ CREATE TRIGGER IF NOT EXISTS research_conflict_no_delete BEFORE DELETE ON resear
 
 def install(db):
     db.executescript(_SCHEMA)
+    research_brief.install(db)
 
-def _authorizer(action, table, _, database, _trigger):
-    if action == sqlite3.SQLITE_INSERT and database == "main" and table in _WRITABLE:
-        return sqlite3.SQLITE_OK
-    if action in (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_TRANSACTION):
-        return sqlite3.SQLITE_OK
-    return sqlite3.SQLITE_DENY
+_authorizer=research_brief.authorizer
 
 def _evidence(row):
     original = row["raw_text"]
@@ -74,7 +70,7 @@ def tick(store):
               FROM review_candidates c JOIN jobs j ON j.id=c.run
               JOIN projects p ON p.id=j.project
               JOIN fields f ON f.id=j.field AND f.project=p.id
-              WHERE j.state='held' AND p.mode='strict' AND p.paused=0
+              WHERE j.state='held' AND p.mode='strict' AND p.paused=0 AND p.enabled=1 AND f.enabled=1
                 AND j.submit_kind IN ('analysis','verified')
                 AND NOT EXISTS(SELECT 1 FROM research_tasks t WHERE t.run=j.id)
               ORDER BY c.rowid LIMIT ?
@@ -98,6 +94,7 @@ def tick(store):
                 if earlier:
                     db.execute("""INSERT INTO research_conflicts(project,field,previous,first_run,later_run,found_ns)
                       VALUES(?,?,?,?,?,?)""",(row["project"],row["field"],row["old"],earlier["run"],row["run"],now))
+            research_brief.update(db)
             return len(rows)
         finally:
             db.set_authorizer(None)

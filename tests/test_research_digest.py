@@ -68,6 +68,8 @@ class ResearchDigestTest(unittest.TestCase):
         self.assertEqual(digest.tick(self.s),0)
         self.assertFalse(self.view()["items"])
         self.s.recover(self.pid)
+        self.assertEqual(digest.tick(self.s),0)
+        self.s.permissions(self.pid,True)
         self.assertEqual(digest.tick(self.s),1)
         self.assertEqual(self.view()["items"][0]["run"],r)
         self.s.stop_all()

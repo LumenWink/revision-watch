@@ -18,6 +18,7 @@ import watch_service
 import workbench
 import approval_views
 import research_digest
+import research_brief
 
 from finality import MAX_HEADER_BYTES as FINALITY_HEADER_BYTES
 from policy import MAX_SOURCE_BYTES
@@ -197,6 +198,29 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                         filename="revision-watch-schedule.csv")
             return
         url = urlsplit(self.path)
+        if url.path == "/api/research-brief":
+            token = self._one_header("X-Revision-CSRF")
+            if not token or not token.isascii() or not hmac.compare_digest(token, self.server.csrf):
+                raise BadRequest(403, "Open the local console to view the research brief.")
+            if len(url.query)>45 or re.search(r"%(?![0-9a-fA-F]{2})", url.query):
+                raise BadRequest(400, "Invalid research brief query.")
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=2)
+            if not set(args)<={"id","download"} or any(len(v)!=1 for v in args.values()):
+                raise BadRequest(400, "Invalid research brief query.")
+            if "download" in args and args["download"]!=["1"]:
+                raise BadRequest(400, "Invalid download flag.")
+            if "id" in args and not re.fullmatch(r"[1-9][0-9]{0,17}",args["id"][0],re.ASCII):
+                raise BadRequest(400, "Invalid brief identifier.")
+            try:
+                view=research_brief.latest(self.server.store,history_id=int(args["id"][0]) if "id" in args else None)
+            except KeyError:
+                raise BadRequest(404,"Research brief is not retained.") from None
+            if "download" in args:
+                data=(json.dumps(view,ensure_ascii=True,indent=2,allow_nan=False)+"\n").encode("ascii")
+                self._write(200,"application/json; charset=utf-8",data,filename="revision-watch-research-brief.json")
+            else:
+                self._json(200,view)
+            return
         item = PROJECT_PATH.fullmatch(url.path)
         if item and item[2] == "research":
             token = self._one_header("X-Revision-CSRF")

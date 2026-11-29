@@ -1,6 +1,6 @@
 """Opt-in actual unattended supervisor, signed local HTTP, and Chromium QA."""
 import base64
-from datetime import datetime,timedelta
+from datetime import datetime,timedelta,timezone
 from hashlib import file_digest, sha256
 import json
 import os
@@ -25,6 +25,10 @@ def main():
     server=PrivateConsoleServer(store)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
+        another=(datetime.now(timezone.utc)+timedelta(days=2)).replace(microsecond=0).isoformat()
+        second=store.create({"name":"Second project","source":"Second publisher","mode":"strict","fields":[
+            {"label":"Progress meeting","field":"meeting time","baseline":another}]})
+        store.permissions(second["id"],True)
         store.start_worker()
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ["REVISION_CHROMIUM"],headless=True,
@@ -89,12 +93,29 @@ def main():
             time.sleep(1.2)
             assert store.worker.poll() is None and digest()["counts"]["tasks"]==2
             assert not page.request.get(root).json()["changes"]
+            page.get_by_role("button",name="Workspace agenda",exact=True).click()
+            page.get_by_role("button",name="Research brief",exact=True).click()
+            dialog=page.get_by_role("dialog",name="Workspace research brief")
+            expect(dialog).to_contain_text("Registered calendar dates")
+            expect(dialog).to_contain_text("Second project")
+            expect(dialog).to_contain_text("Unconfirmed research candidates")
+            expect(dialog).to_contain_text("1 open of 2 receipts")
+            with page.expect_download() as export:
+                dialog.get_by_role("button",name="Download brief JSON",exact=True).click()
+            download=export.value
+            assert download.suggested_filename=="revision-watch-research-brief.json"
+            with open(download.path(),encoding="utf-8") as file:
+                brief=json.load(file)["snapshot"]
+            assert brief["registered_calendar"]["total_projects"]==2
+            assert brief["registered_calendar"]["upcoming"][0]["registered_at"]==another
+            assert brief["unconfirmed_research"]["historical_disagreements"]==1
+            assert brief["unconfirmed_research"]["open_receipts"]==1
             assert not js and not other_requests
             print(json.dumps(dict(binary="pinned",model_sha_pinned=True,
                 supervised_natural_language_runs=len(runs),research_tasks=2,conflicts=1,
                 independently_hashed_original_lines=True,archive_and_restart_persist=True,
                 model_runs=2,actual_calendar_writes=0,elapsed_to_digest_s=round(t1-t0,3),
-                chromium=browser.version,mobile_css_px=380,js_errors=js,non_local_page_requests=other_requests)))
+                workspace_brief_export_verified=True,chromium=browser.version,mobile_css_px=380,js_errors=js,non_local_page_requests=other_requests)))
             browser.close()
     finally:
         store.close(); server.shutdown(); server.server_close(); fixture.doCleanups()
