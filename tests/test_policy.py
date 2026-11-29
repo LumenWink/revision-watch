@@ -51,3 +51,27 @@ class FieldAndTimezoneTests(unittest.TestCase):
     def test_mixed_fields_require_unambiguous_evidence(self):
         line = A + " This was the date of registration deadline."
         self.assertEqual(review(AUTH, SOURCE, line).reason, "ambiguous_field_ownership")
+
+
+class OperativeContextTests(unittest.TestCase):
+    def test_explicit_nonoperative_context_not_promoted(self):
+        for prelude in (
+            "Subject: Mock announcement — facilitator copy",
+            "This schedule serves as a simulation for the publishing team.",
+            "The organizer reproduces the following sentence. It is not operative.",
+            "Participants rehearse reading the sample notice before lunch.",
+            "The following bulletin is training material for new editors.",
+            "The change described below is included solely for historical reference.",
+            "During our tabletop walkthrough, facilitators discuss the proposed output.",
+            "These lines do not represent an actual calendar update.",
+        ):
+            with self.subTest(prelude=prelude):
+                result = review(AUTH, SOURCE, prelude + "\n" + A)
+                self.assertEqual((result.reason, result.evidence), ("nonoperative_notice_context", ()))
+
+    def test_unrelated_training_words_do_not_veto_an_issued_change(self):
+        prelude = ("The governing board approved and announced this new cutoff today.\n"
+                   "Staff training continues tomorrow, and the software simulation is an unrelated event.")
+        result = review(AUTH, SOURCE, prelude + "\n" + A)
+        self.assertEqual(result.reason, "eligible_for_semantic_review")
+        self.assertEqual(result.evidence[0].line, 3)

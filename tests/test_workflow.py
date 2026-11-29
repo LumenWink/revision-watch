@@ -126,8 +126,10 @@ class Workflow(unittest.TestCase):
         p = self.watch("1")
         self.wait_step(p, "watch_ready")
         baseline = self.call("status")
-        text = ("ARCHIVE — quoted below solely as an example from a canceled draft. The date is unchanged.\n"
-                + VALID.splitlines()[1])
+        text = ("The student newspaper suggested that the announcement should read as follows. "
+                "No announcement was issued.\n\n"
+                "Fellowship Round A submission deadline moved from 2026-12-05T09:00:00Z to "
+                "2026-12-10T09:00:00Z.")
         self.deliver(text)
         policy = self.wait_step(p, "policy")
         self.assertEqual(policy["reason"], "eligible_for_semantic_review")
@@ -207,7 +209,10 @@ class Workflow(unittest.TestCase):
             self.assertEqual(event["reason"], expected)
             return event
 
-        stopped(VALID, "source_authentication_required", "local-unsigned")
+        first_doc = ("The committee has issued and approved the replacement schedule below.\n"
+                     "Separate staff training begins next week.\n"
+                     + VALID.splitlines()[1] + "\n")
+        stopped(first_doc, "source_authentication_required", "local-unsigned")
         stopped(pack(VALID, os.urandom(32)), "source_signature_invalid", "different-publisher-key")
         stopped(pack(VALID).replace(b"12-10T", b"12-11T"),
                 "source_signature_invalid", "modified-after-sealing")
@@ -220,9 +225,14 @@ class Workflow(unittest.TestCase):
         stopped(pack(conflicting), "conflicting_revisions", "conflicting")
         unrelated = VALID.replace("Round A", "Round B")
         stopped(pack(unrelated), "no_explicit_scoped_revision", "outside-action-scope")
+        briefing = ("The following bulletin is a simulation for our orientation staff.\n"
+                    + VALID.splitlines()[1] + "\n")
+        held = stopped(pack(briefing), "nonoperative_notice_context", "signed-context-veto")
+        self.assertEqual(self.rows("SELECT step FROM audit WHERE run=? ORDER BY seq", held["run"]),
+                         [("started",), ("policy",), ("hold",)])
 
-        stopped(pack(VALID, purpose=INFORMATIONAL), "publisher_marked_not_issued", "signed-informational")
-        first = pack(VALID)
+        stopped(pack(first_doc, purpose=INFORMATIONAL), "publisher_marked_not_issued", "signed-informational")
+        first = pack(first_doc)
         self.deliver(first, "first-authorized")
         initial = self.wait_step(p, "committed")
         self.assertEqual(initial["revision"], 2)

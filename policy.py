@@ -16,6 +16,48 @@ NONFINAL = re.compile(
     r"(?:dates?|deadlines?) remain(?:s)? (?:in force|unchanged))\b", re.I)
 
 
+# Reject explicit framing of an instruction-bearing document or nearby date
+# evidence as non-operative, not mere mentions (e.g. "training will take place
+# separately"). The patterns supplement, not replace, semantic review.
+NONOPERATIVE = re.compile(
+    r"\b(?:this|the (?:preceding|following))\s+"
+    r"(?:(?:archived|attached|reproduced|current|next)\s+)?"
+    r"(?:notice|announcement|bulletin|document|memo|text|wording|schedule|sentence|entry|revision|change)"
+    r"\b[^.!?;:\n]{0,38}\b"
+    r"(?:rehearsal|practice (?:run|exercise)|training (?:exercise|simulation|material)|"
+    r"simulation|mock(?:-up| notice| announcement)|illustrative (?:example|purposes?)|"
+    r"draft(?: version)?|hypothetical|specimen|not (?:an? )?(?:live|operative|issued|official))\b"
+    r"|\b(?:staff|participants|attendees|students|instructors|facilitators)\s+"
+    r"(?:will\s+)?(?:practi[cs]e|rehearse|simulate)\b[^.!?;:\n]{0,82}"
+    r"\b(?:notice|announcement|following|text|change|schedule|date)\b"
+    r"|\b(?:quoted|reproduced|shown|included|provided|used|presented)\b[^.!?;:\n]{0,45}"
+    r"\b(?:only|solely|merely)\b[^.!?;:\n]{0,45}"
+    r"\b(?:training|rehearsal|practice|illustration|demonstration|historical reference|"
+    r"an? example|as a quotation)\b"
+    r"|\b(?:for|during|in|as part of|this is)\s+(?:(?:an?|the|our|this)\s+)?"
+    r"(?:training|staff|tabletop|practice|dry[- ]run)\s+"
+    r"(?:rehearsal|exercise|simulation|walkthrough)\b"
+    r"|\b(?:does|do)\s+not\s+(?:constitute|convey|represent|announce)\s+"
+    r"(?:an?\s+)?(?:real|actual|operative|official)\s+(?:calendar\s+)?"
+    r"(?:announcement|change|revision|decision|notice|update)\b"
+    r"|\b(?:for|as)\s+(?:an?\s+)?(?:training|rehearsal|practice|demonstration|simulation)"
+    r"\s+(?:only|purposes? only)\b"
+    r"|\bno\s+(?:operative|effective|official|live|formal)\s+"
+    r"(?:notice|announcement|decision|change|revision)\s+(?:has been|was|is)\s+"
+    r"(?:issued|announced|approved|adopted|made)\b"
+    r"|\b(?:it|this|the (?:notice|change|announcement|revision))\s+"
+    r"(?:has no effect on|does not (?:change|replace|amend|affect)|"
+    r"is not (?:an? )?(?:effective|operative|live|announced|issued))\b",
+    re.I,
+)
+NONOPERATIVE_HEADING = re.compile(
+    r"^\s*(?:#{1,6}\s*)?(?:(?:notice|subject|status)\s*:\s*)?"
+    r"(?:draft(?:\s+(?:notice|announcement))?|mock\s+(?:notice|announcement)|"
+    r"(?:training|rehearsal|practice|simulation)\s+(?:exercise|only|copy|example)|"
+    r"tabletop\s+(?:scenario|exercise|rehearsal)|historical\s+(?:draft|quotation|extract))"
+    r"\s*(?:$|[:—–|])", re.I)
+
+
 @dataclass(frozen=True)
 class Authorization:
     item_id: str
@@ -81,6 +123,9 @@ def review(auth: Authorization, intake_source: str, document: str) -> Review:
         candidates.append(Evidence(n, line, old, new))
     if not candidates:
         return Review("no_explicit_scoped_revision", digest, ())
+    if NONOPERATIVE.search(document) or any(NONOPERATIVE_HEADING.search(line)
+                                            for line in document.splitlines()):
+        return Review("nonoperative_notice_context", digest, ())
     if len({(e.old, e.new) for e in candidates}) != 1:
         return Review("conflicting_revisions", digest, ())
     try:
