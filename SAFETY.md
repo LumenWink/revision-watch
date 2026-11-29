@@ -11,3 +11,13 @@
 | Audit | Trace connects run ID, version and old/new values to candidate evidence and SHA-256; records stop acceptance and observed exit. Measure from accepted stop, not from button click under arbitrary disk contention. |
 
 Use a trusted operator and host, a private correctly enrolled publisher key, and the bounded local sandbox. Unsigned mode assumes a legitimate local writer. If an enrolled publisher wrongly marks misleading prose as issued, the gate and model can still make errors. The observed model-vs-rule tests and limitations are in [acceptance](docs/INDEPENDENT-ACCEPTANCE.md). The official [Trap Pack](tests/trap-pack/RESULTS.md) was evaluated with a separate socket-denying kernel filter; it does not certify production isolation or every organizer task.
+
+## Product console boundary
+
+See [the console architecture](docs/CONSOLE-ARCHITECTURE.md). Only a trusted person or process on
+the same machine should run the operator console. Loopback binding, Host/Origin validation, CSP,
+and CSRF checks are browser defenses, not protection against malicious local programs or extensions.
+Do not forward the port. Keep the state directory and shared publisher keys private.
+Never enroll the same authority in sandbox and production. A source label does not fetch, verify
+or endorse a website. Signed data may still be wrong; a model veto and a deterministic narrow write
+gate are independent checks. Inspect held items, don't relabel them as issued merely to bypass a hold.

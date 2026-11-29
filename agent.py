@@ -157,11 +157,11 @@ def linux_worker_guard():
     return arm
 
 
-def ask_model(binary, model, text, stop, invoke):
+def ask_model(binary, model, text, stop, invoke, *, system_prompt=SYSTEM):
     if stop():
         return "cancelled", None
     safe_text = text.replace("<|", "[|").replace("|>", "|]")
-    prompt = (f"<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n"
+    prompt = (f"<|im_start|>system\n{system_prompt}<|im_end|>\n<|im_start|>user\n"
               f"{safe_text}<|im_end|>\n<|im_start|>assistant\n")
     argv = [str(binary), "-m", str(model), "-ngl", "0", "-t", "2", "-c", "1536",
             "-n", "8", "--temp", "0", "--no-display-prompt", "--no-conversation", "--simple-io",

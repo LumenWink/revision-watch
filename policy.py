@@ -92,7 +92,8 @@ def timestamp(s: str) -> datetime:
 def mentions(line: str, target: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(target)}(?![\w-])", line, re.I) is not None
 
-def review(auth: Authorization, intake_source: str, document: str) -> Review:
+def review(auth: Authorization, intake_source: str, document: str, *,
+           literal_scope_keywords: bool = False) -> Review:
     """The source identifier comes from the trusted intake, never from document text."""
     raw = document.encode("utf-8")
     digest = sha256(raw).hexdigest()
@@ -115,8 +116,13 @@ def review(auth: Authorization, intake_source: str, document: str) -> Review:
             continue
         # A line may contain other task fields nearby; do not infer ownership
         # of a date from co-occurrence alone.
+        ownership_line = line
+        if literal_scope_keywords:
+            for scope in sorted((auth.label, auth.field), key=len, reverse=True):
+                ownership_line = re.sub(rf"(?<![\w-]){re.escape(scope)}(?![\w-])",
+                                        "[scope]", ownership_line, flags=re.I)
         if re.search(r"\b(?:registration|kickoff|code freeze|internal prep|award|payment)\b",
-                     line, re.I):
+                     ownership_line, re.I):
             return Review("ambiguous_field_ownership", digest, ())
         if len(matched) != 1:
             return Review("ambiguous_date_pair", digest, ())

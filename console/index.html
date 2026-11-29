@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Revision Watch · LumenWink</title>
+<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+<aside class="rail" aria-label="Workspace">
+  <a class="brand" href="/" aria-label="Revision Watch home"><span class="mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="m8.5 12.5 2.2 2.2 4.8-5"/></svg></span><span><b>Revision Watch</b><small>LumenWink</small></span></a>
+  <div class="rail-label"><span>Projects</span><button type="button" class="icon" id="new-rail" aria-label="New project">+</button></div>
+  <nav id="projects" class="projects" aria-label="Projects"></nav>
+  <div class="rail-bottom"><span>Small lights. Bright ideas.</span><span class="theme-label"><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></span></div>
+</aside>
+<main id="main" tabindex="-1">
+  <header class="toolbar"><div class="crumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="crumb">Overview</strong></div><div class="toolbar-actions"><span id="connection" class="badge neutral">Connecting</span><button type="button" id="stop" class="danger" hidden>Emergency stop</button></div></header>
+  <div class="frame">
+    <div id="message" class="message" role="status" hidden></div>
+    <section id="empty" class="empty" hidden>
+      <span class="eyebrow">YOUR LOCAL WORKSPACE</span>
+      <h1>Keep the right deadlines current.</h1>
+      <p>Define exactly what can change. Revision Watch checks incoming notices, holds uncertain ones for review, and records every authorized change.</p>
+      <div class="actions"><button type="button" class="primary" id="new-main">Create project</button></div>
+    </section>
+    <div id="project-view" hidden>
+      <section class="intro"><div><div class="eyebrow" id="mode"></div><h1 id="title"></h1><p id="summary">Deadline monitoring and decision history.</p></div><button type="button" class="outline" id="submit-open">Submit notice</button></section>
+      <div id="paused" class="notice" hidden><p><strong>Project stopped.</strong> New processing and writes are blocked. Existing records remain available.</p><button type="button" id="recover" class="outline" hidden>Authorize restart</button></div>
+      <section class="stats" aria-label="Project status">
+        <article><div class="label">Tracked deadlines</div><div class="number" id="field-count"></div><div class="hint">Independent authorization per field</div></article>
+        <article><div class="label">Needs verification</div><div class="number" id="pending-count"></div><div class="hint">No deadline write applied</div></article>
+        <article><div class="label">Agent state</div><div class="number state" id="agent-state"></div><div class="hint" id="agent-hint"></div></article>
+      </section>
+      <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
+      <div id="overview">
+        <section class="panel"><header><div><h2>Monitored deadlines</h2><p>The agent can update only the fields you explicitly authorize.</p></div></header><div id="fields" class="rows"></div></section>
+        <section class="panel"><header><div><h2>Change history</h2><p>Committed revisions with evidence and a trace reference.</p></div></header><div id="changes" class="rows"></div></section>
+      </div>
+      <div id="review" hidden><section class="panel"><header><div><h2>Needs verification</h2><p>Held notices do not authorize a change. Resolve them with a new authenticated notice, not a manual override.</p></div></header><div id="pending" class="rows"></div></section></div>
+      <div id="audit" hidden><section class="panel"><header><div><h2>Audit log</h2><p>Latest recorded events from this project.</p></div></header><div id="events" class="rows"></div></section></div>
+      <div id="settings" hidden><section class="panel"><header><div><h2>Source and authority</h2><p>A source label identifies the enrolled publisher; it does not cause a web fetch.</p></div><button type="button" class="outline" id="edit-open" hidden>Edit name</button></header><div id="settings-rows" class="rows"></div><div class="panel-foot" id="sample-area" hidden><div><h3>Sandbox publisher</h3><p>Run the real agent on test notices. No test can change another project.</p></div><div class="sample-controls"><label for="sample-field">Deadline field</label><select id="sample-field"></select><label for="scenario">Notice scenario</label><select id="scenario"><option value="issued">Issued extension</option><option value="rehearsal">Signed rehearsal</option><option value="unsigned">Unsigned extension</option></select><button type="button" class="outline" id="sample">Queue test notice</button></div></div></section></div>
+    </div>
+  </div>
+</main>
+</div>
+<dialog id="edit"><form id="edit-form">
+<div class="dialog-head"><h2 id="edit-title">New project</h2><button type="button" class="icon" data-close="edit" aria-label="Close">×</button></div>
+<p class="hint" id="edit-description">Give the agent a narrow, explicit scope.</p>
+<label>Project name<input name="name" required maxlength="80" autocomplete="off" placeholder="e.g. Atlas fellowship"></label>
+<div id="create-options">
+<label>Environment<select name="mode"><option value="strict">Verified publisher</option><option value="sandbox">Test sandbox (synthetic publisher only)</option></select></label>
+<label id="source-label">Publisher identifier<input name="source" required maxlength="140" autocomplete="off" placeholder="e.g. Atlas program office"></label>
+<div class="field-head"><strong>Deadline fields</strong><button id="add-field" type="button" class="text-button">+ Add field</button></div>
+<div id="field-inputs"></div>
+<p class="hint">Use a subject and field name that appear in notices. Enter an exact date and time with its UTC offset, for example 2026-12-05T17:00:00+08:00.</p>
+</div>
+<div class="dialog-actions"><button type="button" class="outline" data-close="edit">Cancel</button><button type="submit" class="primary" id="save">Create project</button></div>
+<p id="edit-error" class="form-error" role="alert" hidden></p>
+</form></dialog>
+<dialog id="submit"><form id="submit-form">
+<div class="dialog-head"><h2>Submit a notice</h2><button type="button" class="icon" data-close="submit" aria-label="Close">×</button></div>
+<p class="hint">Pasted text cannot change a deadline. An enrolled publisher’s signed file can enter automated review.</p>
+<label>Intake method<select name="method"><option value="pasted">Paste for verification</option><option value="signed">Import signed notice</option></select></label>
+<label>Deadline field<select id="submit-field" required></select></label><label id="paste-label">Notice text<textarea required name="text" rows="8" maxlength="6000" spellcheck="false"></textarea></label>
+<label id="signed-label" hidden>Publisher envelope<input type="file" name="envelope" disabled></label>
+<div class="dialog-actions"><button type="button" class="outline" data-close="submit">Cancel</button><button type="submit" class="primary" id="notice-send">Submit for review</button></div>
+<p id="submit-error" class="form-error" role="alert" hidden></p>
+</form></dialog>
+<dialog id="restart"><form id="restart-form">
+<div class="dialog-head"><h2>Authorize restart</h2><button type="button" class="icon" data-close="restart" aria-label="Close">×</button></div>
+<p class="hint">Old queued notices remain quarantined. After clearing the stop, re-enable project processing in Settings. Only newly submitted notices will run.</p>
+<label class="check"><input name="authorize" type="checkbox" required>I authorize clearing the stop for this project.</label>
+<div class="dialog-actions"><button type="button" class="outline" data-close="restart">Cancel</button><button type="submit" class="primary">Clear stop</button></div><p id="restart-error" class="form-error" role="alert" hidden></p>
+</form></dialog>
+</body>
+</html>

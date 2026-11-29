@@ -1,0 +1,26 @@
+# Local console architecture
+
+**Flow:** operator browser or local publisher → numeric loopback API or publisher CLI → SQLite
+intake → separate bounded worker → authenticated scope and date checks → local semantic verdict →
+permission and state checks inside the final write transaction → audit and evidence.
+
+- Browser: same-origin JSON with CSRF token, numeric loopback Host, no cross-origin policy, restrictive
+  CSP, fixed static files, text inserted as text. No external asset dependencies. The interface is not
+  an authentication layer against software already running as the local user.
+- Identity: per-project random key; a MAC binds the logical publisher, project and field IDs,
+  declared purpose, expiry, and original bytes. A pasted or unauthenticated notice is held. A
+  sandbox's synthetic publisher is labeled and cannot issue notices for a verified project.
+- Content: scoped deterministic checks identify an eligible exact field with a unique old/new pair;
+  deterministic normalization ignores guesses and keeps original source line indices. The local
+  model can veto for contextual uncertainty. Original body digest and original evidence are retained.
+- Write: only the authenticated field in its parent project may update; stop, permission, epoch,
+  current baseline, and expiry are checked at the write transaction. Revocation quarantines affected
+  queued work. A durable stop marks active work for cancellation; the supervisor signals its
+  isolated model process group and records observed exit. Recovery cannot resurrect admitted work;
+  new intake must be explicitly enabled again.
+- Runtime: one local serial worker can serve multiple independently authorized projects. No RSS,
+  mail, crawler, external integration, accounts, or network model. Do not use as a multi-user server.
+- Hold conditions: no autonomous retry after conflicts, prior-baseline mismatches, ambiguous dates
+  or identical already-admitted bodies. Local files remain under the operator's responsibility.
+
+For details on the original scenario CLI and shared semantics, see [AGENT.md](../AGENT.md).

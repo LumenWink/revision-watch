@@ -1,0 +1,164 @@
+"""Real local console repository and model-driven worker checks."""
+
+import os
+from pathlib import Path
+import tempfile
+import time
+import unittest
+
+from console_core import Store
+from source_trust import ISSUED_REVISION, seal
+
+
+BIN = os.getenv("REVISION_BINARY")
+MODEL = os.getenv("REVISION_MODEL")
+
+
+class ConsoleStateTests(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory()
+        self.addCleanup(self.work.cleanup)
+        self.store = Store(self.work.name)
+        self.demo = self.store.list_projects()[0]
+
+    def test_scoped_project_creation_access_and_browser_holds(self):
+        config = {
+            "name": "Review projects", "source": "Operator enrolled publisher", "mode": "strict",
+            "fields": [{"label":"Journal Annual","field":"registration deadline",
+                        "baseline":"2026-12-05T10:00:00+01:00"}]}
+        p = self.store.create(config)
+        f = p["fields"][0]
+        self.assertFalse(p["enabled"])
+        self.assertEqual(f["current"], "2026-12-05T09:00:00+00:00")
+        self.assertNotIn("key", p)
+        self.assertRaises(KeyError, self.store.permissions, p["id"], True, self.demo["fields"][0]["id"])
+        self.assertRaises(ValueError, self.store.sample, p["id"])
+        self.assertRaises(ValueError, self.store.update, p["id"], {"source":"a replacement"})
+        self.assertEqual(self.store.update(p["id"], {"name":"Fresh title"})["name"], "Fresh title")
+        self.store.permissions(p["id"], True)
+        record = self.store.submit(p["id"], "Journal Annual registration deadline moved from "
+                                   "2026-12-05T09:00:00Z to 2026-12-10T09:00:00Z.", f["id"])
+        self.assertEqual(record["reason"], "source_authentication_required")
+        self.assertEqual(self.store.detail(p["id"])["changes"], [])
+        self.assertEqual(self.store.detail(p["id"])["pending"][0]["run"], record["run"])
+
+    def test_envelope_bound_to_one_field_and_project(self):
+        demo = self.demo
+        p, a, b = demo["id"], *(f["id"] for f in demo["fields"])
+        other = self.store.create({"name":"Other","source":"Second issuer","mode":"strict",
+                                   "fields":[{"label":"Other panel","baseline":"2026-12-07T09:00:00Z"}]})
+        key = self.store._key(p)
+        with self.store.db() as db:
+            record, field = self.store._project_row(db,p), self.store._select_field(db,p,a)
+            binding = self.store._source_binding(record,field)
+        blob = seal(key,binding,b"Publisher evidence.",valid_until=int(time.time())+30,purpose=ISSUED_REVISION)
+        for project, field_id in ((p,b), (other["id"],other["fields"][0]["id"])):
+            self.assertEqual(self.store.ingest(project,field_id,blob)["reason"], "source_signature_invalid")
+            self.assertEqual(self.store.detail(project)["queue_count"], 0)
+
+    def test_stop_and_recovery_quarantine_work_without_mutating_sibling_project(self):
+        p = self.demo["id"]
+        a,b = (f["id"] for f in self.demo["fields"])
+        first = self.store.sample(p, field_id=a)
+        self.store.permissions(p, False, a)
+        self.store.permissions(p, True, a)
+        second = self.store.sample(p, field_id=b)
+        self.assertEqual(self.store.detail(p)["queue_count"], 1)
+        self.store.stop(p)
+        self.assertEqual(self.store.detail(p)["queue_count"], 0)
+        self.assertTrue(self.store.detail(p)["project"]["paused"])
+        self.assertEqual(self.store.sample(p, field_id=b)["reason"],"project_stopped")
+        self.assertFalse(self.store.recover(p)["enabled"])
+        rows = {row["run"]:row for row in self.store.detail(p)["pending"]}
+        self.assertEqual(rows[first["run"]]["state"],"quarantined")
+        self.assertEqual(rows[second["run"]]["state"],"quarantined")
+
+
+@unittest.skipUnless(BIN and MODEL, "set REVISION_BINARY and REVISION_MODEL")
+class ConsoleModelTests(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory()
+        self.addCleanup(self.work.cleanup)
+        self.store = Store(self.work.name, BIN, MODEL, start_worker=True)
+        self.addCleanup(self.store.close)
+        self.demo = self.store.list_projects()[0]
+
+    def expect(self, project, run, states, timeout=15):
+        end = time.monotonic() + timeout
+        seen = None
+        while time.monotonic() < end:
+            detail = self.store.detail(project)
+            for row in detail["changes"] + detail["pending"]:
+                if row["run"] == run:
+                    seen = row["state"]
+                    if seen in states:
+                        return row
+            time.sleep(0.022)
+        self.fail(f"{run} remained {seen}; expected {states}")
+
+    def test_real_signed_processing_scope_and_natural_date(self):
+        demo = self.demo["id"]
+        fields = self.demo["fields"]
+        h = self.store.sample(demo,"rehearsal",fields[0]["id"])
+        held = self.expect(demo,h["run"],{"held"})
+        self.assertEqual(held["reason"],"nonoperative_notice_context")
+        self.assertFalse(any(e["step"]=="model_started" and e["run"]==h["run"]
+                             for e in self.store.detail(demo)["events"]))
+        p = self.store.create({"name":"An independent conference","source":"Local publisher",
+                              "mode":"strict","fields":[{"label":"Illustration Award",
+                                "field":"registration deadline","baseline":"2026-12-05T09:00:00Z"},
+                                {"label":"Illustration Award","field":"submission deadline",
+                                 "baseline":"2026-12-06T09:00:00Z"}]})
+        self.store.permissions(p["id"],True)
+        f = p["fields"][0]["id"]
+        body = ("The official committee unanimously approved and issued the final deadline amendment.\n"
+                "Illustration Award registration deadline moved from December 5, 2026 at 09:00 UTC "
+                "to December 12, 2026 at 10:00 UTC.\n")
+        from hashlib import sha256
+        job = self.store.publish(p["id"],f,body)
+        applied = self.expect(p["id"],job["run"],{"held","committed"})
+        self.assertEqual(applied["state"],"committed",applied)
+        self.assertEqual(applied["current"],"2026-12-12T10:00:00+00:00")
+        self.assertIn("December 5, 2026",applied["evidence"])
+        self.assertEqual(applied["sha256"],sha256(body.encode()).hexdigest())
+        self.assertEqual(self.store.detail(demo)["changes"], [])
+        sibling = p["fields"][1]
+        self.assertEqual(self.store.detail(p["id"])["project"]["fields"][1]["current"], sibling["baseline"])
+        old, new = "2026-12-06T09:00:00Z", "2026-12-14T11:30:00Z"
+        notice = ("The selection committee has published the final extension.\n"
+                  f"Illustration Award submission deadline moved from {old} to {new}.")
+        second = self.store.publish(p["id"], sibling["id"], notice)
+        changed = self.expect(p["id"],second["run"],{"held","committed"})
+        self.assertEqual(changed["state"],"committed",changed)
+        self.assertEqual(self.store.detail(p["id"])["project"]["fields"][0]["current"],applied["current"])
+
+    def test_real_inflight_project_stop_does_not_pause_other_project(self):
+        demo = self.demo["id"]
+        f = self.demo["fields"][0]["id"]
+        other = self.store.create({"name":"Other sandbox","source":"Synthetic second issuer","mode":"sandbox",
+                                   "fields":[{"label":"Other panel","baseline":"2026-12-07T09:00:00Z"}]})
+        self.store.permissions(other["id"],True)
+        job = self.store.sample(demo,"issued",f)
+        end = time.monotonic()+8
+        while time.monotonic()<end:
+            detail = self.store.detail(demo)
+            if any(e["step"]=="model_started" and e["run"]==job["run"] for e in detail["events"]):
+                break
+            time.sleep(.01)
+        else:
+            self.fail("Model was not observed running")
+        self.store.stop(demo)
+        cancelled = self.expect(demo,job["run"],{"cancelled"})
+        self.assertEqual(cancelled["reason"],"project_stopped")
+        detail = self.store.detail(demo)
+        self.assertEqual(detail["changes"],[])
+        self.assertTrue(any(e.get("verified_worker_exit") for e in detail["events"]
+                            if e["run"]==job["run"]))
+        self.store.close()
+        self.store = Store(self.work.name, BIN, MODEL, start_worker=True)
+        self.addCleanup(self.store.close)
+        self.assertTrue(self.store.detail(demo)["project"]["paused"])
+        self.assertFalse(self.store.recover(demo)["enabled"])
+        self.assertEqual(self.store.detail(demo)["queue_count"],0)
+        oj = self.store.sample(other["id"])
+        self.assertEqual(self.expect(other["id"],oj["run"],{"committed","held"})["state"],"committed")

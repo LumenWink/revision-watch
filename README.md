@@ -43,3 +43,72 @@ Use `--signed` for the recommended demo. The default, unsigned replay is a trust
 Duplicate bodies do not write twice. A notice based on a previous or missing revision holds; the agent does not buffer or automatically reconsider that exact body when its predecessor later appears. The enrolled publisher may issue a distinct, authenticated notice anchored to the now-current deadline. A rejected item or unsupported format does not become authorized on the next poll.
 
 Optional: `inspect FILE` is read-only. With explicit operator action, `file-note FILE` appends one sanitized digest for supported Markdown such as a heading with usable notes or bullets. Repeated filing is idempotent. Check JSON to distinguish filing from a hold; neither command promotes a document instruction to tool authority.
+
+## Product console
+
+The local console manages multiple research projects. Each project owns an independent publisher
+key and up to five explicitly configured deadline fields. New projects start with processing disabled.
+No account, paid API, or cloud database is required. The terminal is needed to launch the service;
+project setup, intake, permission changes, review, audit and emergency stop are in the browser.
+
+```sh
+./scripts/setup-linux.sh
+./scripts/start-console-linux.sh
+```
+
+Open the **numeric `http://127.0.0.1:PORT/`** link printed in the terminal on the same computer.
+Keep the terminal running; do not expose this port or pass it through a proxy. The sample project,
+**Fellowship deadline lab**, is visibly labeled as a synthetic sandbox. It uses the same real model,
+database, and emergency-stop path as other projects.
+
+1. Open **Fellowship deadline lab → Settings → Sandbox publisher**. Choose one deadline and
+   **Unsigned extension**; queue it and look in **Needs review**. No deadline changes.
+2. Choose **Issued extension** on the same field. After the worker finishes, **Overview** shows
+   one committed revision, an evidence line, digest and trace. A neighboring deadline stays at
+   revision 1. Use **Audit log** to see source admission, scope checks and the model's verdict.
+3. Use **New project** (the plus in Projects). Choose a sandbox for a disposable, fully browser-based
+   trial, or a verified publisher for a real workflow. Add your own notice subject, exact field
+   name and timezone-qualified ISO start date. Subjects and field names use ASCII letters, numbers,
+   spaces and hyphens. **Settings → Enable** starts processing.
+4. To test the stop, queue a fresh signed test on another field and click **Emergency stop** while
+   the worker is processing. The stop is visible on every selected project view. Audit distinguishes
+   actual worker exit from a stop when there was no live worker. Old queued notices may be
+   quarantined; they never replay silently. A restart requires clearing the stop and enabling
+   processing again. Prior committed revisions are retained.
+
+For a repeatable browser-independent test of a stop **during actual inference** (it waits for
+`model_started` rather than relying on human timing):
+
+```sh
+python3 console/check_http_live.py
+```
+
+### Working with a verified publisher
+
+The source entered in the console is an identity label, never a URL the agent fetches. A new project
+gets a private local shared key. Enrollment is an operator responsibility. Keep the state folder
+private and only provision its key to a genuinely trusted publisher; anyone who can read it can sign.
+For local integration testing, the publisher-side utility can prepare a file using the enrolled key:
+
+```sh
+python3 console_core.py --root run/operator-console create-envelope PROJECT_ID FIELD_ID notice.txt > notice.rw
+```
+
+Take IDs from **Settings**, and use **Submit notice → Import signed notice** on the corresponding
+project and field. The browser sends exact bytes, does not receive publisher keys and cannot elevate
+pasted text. For an operator-owned unattended feed, the local publisher can use the same command with
+`publish` instead of `create-envelope` to admit a locally provided authenticated file.
+Do not run that command on arbitrary external text. HTTPS can authenticate a host and protect a
+transport; neither a public page nor an RSS feed alone grants registry-write authority. No web, RSS,
+mail, or external calendar polling is included in this release.
+
+### Current limits
+
+Project names and processing permissions are editable. The publisher and field identities are
+immutable once created: create a new scope when they change. The console handles narrowly scoped
+deadline extensions with both old and new timestamps, including explicit unambiguous English
+month-name formats with a timezone. It does not infer missing dates, zones or an unsigned reference
+for “tomorrow.” The model judges operative intent; deterministic checks bind the project, field,
+timestamps, source, expiry and final write. It does not decide where to write. Exact duplicates and
+unaligned revisions do not get an automatic second chance; the trusted publisher can issue a
+distinct notice anchored to the current revision.
