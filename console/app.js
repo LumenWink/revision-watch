@@ -90,6 +90,9 @@ function render() {
   $("agent-hint").textContent=p.paused?"Stop state stored locally":(d.queue_count?d.queue_count+" queued":d.worker_status==="exited"?"Restart the local service":d.model_ready?"Local runtime":"See the setup instructions");
   const last=(d.events||[]).find(x=>["queued","started","model_started","model_result","hold","cancelled","committed"].includes(x.step));
   $("latest-action").textContent=last?({queued:"Latest: signed notice queued",started:"Latest: checking notice",model_started:"Latest: local model running",model_result:"Latest model decision: "+(last.verdict||"unavailable"),hold:"Latest: notice held",cancelled:"Latest: processing cancelled",committed:"Latest: deadline committed"}[last.step]):"";
+  const live=$("sample-live");
+  const latest=$("latest-action").textContent;
+  if(live.textContent!==latest)live.textContent=latest;
   $("edit-open").hidden=false;
   $("project-stop").disabled=p.paused||v.stopping;
   $("sample-area").hidden=p.mode!=="sandbox";

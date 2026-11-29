@@ -53,7 +53,9 @@ class Workflow(unittest.TestCase):
     def wait_step(self, proc, step):
         with selectors.DefaultSelector() as sel:
             sel.register(proc.stdout, selectors.EVENT_READ)
-            end = time.monotonic() + 6
+            # Inference has a 30-second runtime limit. Do not mistake a slower
+            # CPU or another concurrent acceptance suite for a semantic failure.
+            end = time.monotonic() + (36 if step in ("model_result", "committed", "hold") else 8)
             while time.monotonic() < end and sel.select(max(0, end-time.monotonic())):
                 line = proc.stdout.readline()
                 if not line:
