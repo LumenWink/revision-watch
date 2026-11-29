@@ -118,3 +118,9 @@ class FeedTests(unittest.TestCase):
             feed.tick(self.s)
         self.assertEqual(self.states()[0][-1],"structured_not_currently_effective")
         self.assertEqual(self.s.detail(self.p)["changes"],[])
+
+    def test_enrolled_field_cannot_write_from_natural_language_lane(self):
+        result=self.s.publish(self.p,self.f,"Synthetic notice with a clearly named impressive new date")
+        self.assertEqual(result["state"],"held")
+        self.assertEqual(result["reason"],"structured_field_requires_structured_authority")
+        self.assertEqual(self.s.detail(self.p)["changes"],[])

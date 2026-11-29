@@ -659,6 +659,8 @@ class Store:
                 reason = "publisher_marked_not_issued"
             elif text is not None and not (p["enabled"] and f["enabled"]):
                 reason = "authorization_disabled"
+            if reason=="publisher_mac_verified" and p["mode"]=="sandbox" and decision_feed.authority(db,project,field_id):
+                reason="structured_field_requires_structured_authority"
             approval_id=None
             if reason=="publisher_mac_verified" and p["mode"]=="strict" and text is not None:
                 claim, finality_reason = self._check_finality(db,p,f,envelope,body)
@@ -837,6 +839,8 @@ class Store:
             checked_at = time.time()
             if not self._can_write(observed, p, f):
                 state, reason = "cancelled", observed["reason"] or "permission_changed_before_write"
+            elif new is not None and p["mode"]=="sandbox" and decision_feed.authority(db,p["id"],f["id"]):
+                reason="structured_field_requires_structured_authority"
             elif new is not None and p["mode"]=="strict" and self._strict_review_preview(db):
                 reason="independent_approval_review_only_profile"
             elif new is not None and observed["submit_kind"]!="verified":

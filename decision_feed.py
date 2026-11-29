@@ -99,11 +99,14 @@ def enroll(store,project,field,key):
         p=store._project_row(db,project); f=store._select_field(db,project,field)
         if p["mode"]!="sandbox" or p["paused"] or not p["enabled"] or not f["enabled"]:
             raise ValueError("Structured writing is enrolled only for an enabled synthetic sandbox field.")
-        if key==store._key(project) or db.execute("SELECT 1 FROM finality_keys WHERE credential=?",(key,)).fetchone():
+        publisher_keys=(store._key(row["id"]) for row in db.execute("SELECT id FROM projects").fetchall())
+        if (any(hmac.compare_digest(key,k) for k in publisher_keys) or
+            db.execute("SELECT 1 FROM finality_keys WHERE credential=?",(key,)).fetchone()):
             raise ValueError("Use a separate authority credential.")
         if db.execute("SELECT 1 FROM decision_authorities WHERE field=? OR credential=?",(field,key)).fetchone():
             raise ValueError("This field or key is already enrolled.")
         db.execute("INSERT INTO decision_authorities(project,field,credential) VALUES(?,?,?)",(project,field,key))
+        store._quarantine(db,project,"structured_scope_enrolled",field)
         store._event(db,project,"structured_fixture_enrolled",field_id=field,key_sha256=sha256(key).hexdigest())
 
 def authority(db,project,field):
