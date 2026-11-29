@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS archived_research_notes(
  generation TEXT NOT NULL REFERENCES note_inbox_generations(token),
  name TEXT NOT NULL, digest TEXT NOT NULL, received_ns INTEGER NOT NULL,
  title TEXT NOT NULL, excerpt TEXT NOT NULL, bullet_count INTEGER NOT NULL,
+ document BLOB NOT NULL CHECK(length(document) BETWEEN 1 AND 8000),
  UNIQUE(project,digest), UNIQUE(generation,name));
 CREATE TRIGGER IF NOT EXISTS archived_note_no_update BEFORE UPDATE ON archived_research_notes
  BEGIN SELECT RAISE(ABORT,'Archived research note is immutable'); END;
@@ -60,8 +61,8 @@ def enable(store, project):
     with store.db() as db, store.write(db):
         p=store._project_row(db,project)
         store._ensure_unpaused(db)
-        if p["paused"]:
-            raise RuntimeError("Recover the project before enabling its research inbox.")
+        if p["paused"] or not p["enabled"]:
+            raise RuntimeError("Recover and enable the project before enabling its research inbox.")
         if db.execute("SELECT 1 FROM note_inbox_generations WHERE project=? AND retired_ns IS NULL",
                       (project,)).fetchone():
             raise RuntimeError("This project already has an enabled research inbox.")
@@ -110,6 +111,18 @@ def list_notes(store,project):
                 "notes":[dict(r) for r in notes]}
 
 
+def export_note(store,project,digest):
+    if type(digest) is not str or not re.fullmatch(r"[0-9a-f]{64}",digest):
+        raise ValueError("Expected the exact 64-character SHA-256 digest.")
+    with store.db() as db:
+        store._project_row(db,project)
+        found=db.execute("SELECT document FROM archived_research_notes WHERE project=? AND digest=?",
+                         (project,digest)).fetchone()
+        if found is None:
+            raise KeyError("Research note not found in this project.")
+        return found["document"]
+
+
 def _signature(info):
     return info.st_dev,info.st_ino,info.st_size,info.st_ctime_ns,info.st_mtime_ns
 
@@ -135,7 +148,7 @@ def _read_note(directory,name):
         note=read_only("md",text)
         if not note["title"] or not note["evidence"]:
             return None
-        return sha256(raw).hexdigest(),note
+        return sha256(raw).hexdigest(),note,raw
     except (OSError,UnicodeError,ValueError):
         return None
 
@@ -165,24 +178,28 @@ def _collect(store,active):
                 data=_read_note(inbox,name)
                 if data is None:
                     continue
-                digest,note=data
+                digest,note,raw=data
                 with store.db() as db,store.write(db):
+                    anchored_base=os.stat(DIR,dir_fd=root,follow_symlinks=False)
+                    open_base=os.fstat(base)
+                    if (anchored_base.st_dev,anchored_base.st_ino)!=(open_base.st_dev,open_base.st_ino):
+                        return 0
                     attached=os.stat(active["token"],dir_fd=base,follow_symlinks=False)
                     if (attached.st_dev,attached.st_ino)!=(active["device"],active["inode"]):
                         return 0
                     if store._console_paused(db) or not db.execute("""SELECT 1
                          FROM note_inbox_generations g JOIN projects p ON g.project=p.id
-                         WHERE g.token=? AND g.retired_ns IS NULL AND p.paused=0""",
+                         WHERE g.token=? AND g.retired_ns IS NULL AND p.paused=0 AND p.enabled=1""",
                          (active["token"],)).fetchone():
                         return 0
                     if db.execute("SELECT count(*) FROM archived_research_notes WHERE project=?",
                                   (active["project"],)).fetchone()[0]>=MAX_NOTES:
                         return 0
                     entered=db.execute("""INSERT OR IGNORE INTO archived_research_notes
-                        (project,generation,name,digest,received_ns,title,excerpt,bullet_count)
-                        VALUES(?,?,?,?,?,?,?,?)""",
+                        (project,generation,name,digest,received_ns,title,excerpt,bullet_count,document)
+                        VALUES(?,?,?,?,?,?,?,?,?)""",
                         (active["project"],active["token"],name,digest,time.time_ns(),
-                         note["title"],note["evidence"],note["bullet_count"])).rowcount
+                         note["title"],note["evidence"],note["bullet_count"],raw)).rowcount
                     if entered:
                         store._event(db,active["project"],"research_note_archived",source_sha256=digest)
                         return 1
@@ -197,5 +214,5 @@ def tick(store):
             return 0
         active=db.execute("""SELECT g.token,g.project,g.device,g.inode FROM note_inbox_generations g
              JOIN projects p ON p.id=g.project
-             WHERE g.retired_ns IS NULL AND p.paused=0 ORDER BY g.enabled_ns""").fetchall()
+             WHERE g.retired_ns IS NULL AND p.paused=0 AND p.enabled=1 ORDER BY g.enabled_ns""").fetchall()
     return sum(_collect(store,row) for row in active)

@@ -22,6 +22,7 @@ class NoteInboxTests(unittest.TestCase):
         self.p=self.s.create({"name":"Study","source":"Local research",
                               "fields":[{"label":"Entry","baseline":"2027-01-11T10:00:00Z"}]})
         self.pid=self.p["id"]
+        self.s.permissions(self.pid,True)
         self.body=b"# Lightweight study\n\nDiscuss measured effects rather than speculate.\n- Evidence first\n"
 
     def cli(self, name):
@@ -45,6 +46,9 @@ class NoteInboxTests(unittest.TestCase):
         row=self.wait(1)[0]
         self.assertEqual((row["title"],row["digest"],row["bullet_count"]),
                          ("Lightweight study",sha256(self.body).hexdigest(),1))
+        original=subprocess.check_output([sys.executable,"console_core.py","--root",str(self.s.root),
+                                      "note-export",self.pid,row["digest"]])
+        self.assertEqual(original,self.body)
         (inbox/"duplicate.md").write_bytes(self.body)
         outside=self.s.root/"outside.md"
         outside.write_bytes(self.body.replace(b"Lightweight",b"Outside"))
@@ -75,6 +79,7 @@ class NoteInboxTests(unittest.TestCase):
         self.assertFalse(self.cli("note-list")["enabled"])
         self.s.recover_all()
         self.s.recover(self.pid)
+        self.s.permissions(self.pid,True)
         fresh=Path(self.cli("note-enable")["inbox"])
         self.assertNotEqual(fresh,inbox)
         self.assertEqual(note_inbox.tick(self.s),0)
@@ -83,6 +88,17 @@ class NoteInboxTests(unittest.TestCase):
         self.s.stop(self.pid)
         self.assertFalse(self.cli("note-list")["enabled"])
         self.assertEqual(len(self.cli("note-list")["notes"]),1)
+
+    def test_project_permission_revocation_retires_inbox(self):
+        inbox=Path(self.cli("note-enable")["inbox"])
+        self.s.permissions(self.pid,False)
+        self.assertFalse(self.cli("note-list")["enabled"])
+        self.assertRaises(RuntimeError,note_inbox.enable,self.s,self.pid)
+        (inbox/"not-replayed.md").write_bytes(self.body)
+        self.s.permissions(self.pid,True)
+        other=Path(self.cli("note-enable")["inbox"])
+        self.assertNotEqual(other,inbox)
+        self.assertEqual(note_inbox.tick(self.s),0)
 
     def test_replacement_directory_does_not_become_authorized(self):
         inbox=Path(self.cli("note-enable")["inbox"])

@@ -455,6 +455,8 @@ class Store:
                 self._ensure_unpaused(db)
             p = self._project_row(db, project)
             if field_id is None:
+                if not enabled and note_inbox.stop_for(db,project):
+                    self._event(db,project,"research_note_inbox_disabled",reason="project_permission_revoked")
                 if p["enabled"] and not enabled:
                     db.execute("UPDATE projects SET enabled=0,epoch=epoch+1 WHERE id=?", (project,))
                     self._quarantine(db, project, "permission_revoked")
@@ -1118,6 +1120,9 @@ def main():
     for command in ("note-enable","note-disable","note-list"):
         notes=commands.add_parser(command)
         notes.add_argument("project")
+    dump_notes=commands.add_parser("note-export")
+    dump_notes.add_argument("project")
+    dump_notes.add_argument("digest")
     parse = parser.parse_args()
     try:
         if parse.command == "worker":
@@ -1130,6 +1135,8 @@ def main():
             operation={"note-enable":note_inbox.enable,"note-disable":note_inbox.disable,
                        "note-list":note_inbox.list_notes}[parse.command]
             print(json.dumps(operation(store,parse.project)))
+        elif parse.command=="note-export":
+            sys.stdout.buffer.write(note_inbox.export_note(Store(parse.root),parse.project,parse.digest))
         elif parse.command=="structured-enroll":
             decision_feed.enroll(Store(parse.root),parse.project,parse.field,
                                  finality.read_private_file(parse.keyfile,32,secret=True))
