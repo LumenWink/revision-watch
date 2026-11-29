@@ -9,7 +9,8 @@ import time
 import uuid
 
 from agent import process_group_exited
-from policy import STAMP, mentions, timestamp
+from policy import STAMP, MOVE, mentions, timestamp
+from natural_dates import normalize_notice, _stamp
 import semantic_review
 
 MAX_BODY=8000
@@ -156,9 +157,26 @@ def _extract(text,fields):
             if len(found)<24:
                 found.append(dict(kind=kind,value=value,field_id=field_id,line=line_num,
                      quote=line,line_sha256=sha256(line.encode("utf-8")).hexdigest()))
+        instants=set()
         for m in INSTANT.finditer(line):
             try:
-                add("candidate_instant",timestamp(m.group()).isoformat())
+                s=_stamp(m.group(),None)
+                parsed=timestamp(s).isoformat()
+                instants.add(parsed)
+                add("candidate_instant",parsed)
+            except (ValueError,OverflowError):
+                pass
+        if matched:
+            try:
+                normalized=normalize_notice(line)
+                pairs=MOVE.findall(normalized)
+                if len(pairs)==1:
+                    previous,following=(timestamp(_stamp(x,None)).isoformat() for x in pairs[0])
+                    for instant in (previous,following):
+                        if instant not in instants:
+                            add("candidate_instant",instant)
+                    if previous!=following:
+                        add("proposed_instant",following)
             except (ValueError,OverflowError):
                 pass
         for m in CIVIL.finditer(line):
@@ -192,10 +210,12 @@ def _differences(db,rec,findings):
 def _conflicts(db,rec,findings):
     # Compare only single unambiguous field/time candidates in separately named latest sources.
     def scoped(fs):
-        grouped={}
+        grouped={}; proposed={}
         for f in fs:
-            if f["kind"]=="candidate_instant" and f["field_id"]:
-                grouped.setdefault(f["field_id"],set()).add(f["value"])
+            if f["kind"] in {"candidate_instant","proposed_instant"} and f["field_id"]:
+                target=proposed if f["kind"]=="proposed_instant" else grouped
+                target.setdefault(f["field_id"],set()).add(f["value"])
+        grouped.update(proposed)
         return {k:next(iter(v)) for k,v in grouped.items() if len(v)==1}
     own=scoped(findings); found=[]
     if own:
@@ -357,3 +377,25 @@ def markdown(store,project,id=None):
         if not id:
             lines+=["","Latest 30 library records maximum. Originals are retained in the local library."]
         return "\n".join(lines)+"\n"
+
+
+def workspace_markdown(store):
+    from research_brief import latest
+    snap=latest(store)["snapshot"]
+    lines=["# Revision Watch workspace brief","",
+           "Registered schedule and unverified research are separate. No figures below authorize a change."]
+    if not snap:
+        return "\n".join(lines+["","No research brief has been saved."])+"\n"
+    lines+=["","## Registered schedule: next seven days","", "Brief SHA-256: "+snap["sha256"]]
+    for row in snap["registered_calendar"]["upcoming"]:
+        lines+=["- "+_heading(row["project"])+": "+_heading(row["label"])+" / "+_heading(row["field"])
+                +" — "+row["registered_at"]]
+    library=snap["unconfirmed_research"].get("library",{})
+    lines+=["","## Unverified library research","",
+        "Documents: "+str(library.get("documents",0))+" · Evidence-ready: "+str(library.get("ready",0))]
+    for row in library.get("recent",[]):
+        lines+=["","- "+_heading(row["project_name"])+" / "+_heading(row["name"])+" · "+row["origin"]
+                +" (unverified) · SHA-256 "+row["sha256"]]
+        if row.get("first_quote"):
+            lines+=["","      "+row["first_quote"].replace("\t","    ")]
+    return "\n".join(lines)+"\n"

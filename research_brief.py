@@ -69,11 +69,28 @@ def _compose(db,hour):
       a.run AS earlier_run,a.proposed AS earlier_proposal,
       b.run AS later_run,b.proposed AS later_proposal
       """+_CONFLICTS+" ORDER BY c.seq DESC")
-    return dict(registered_calendar=dict(total_fields=state["fields"],total_projects=state["projects"],
+    result=dict(registered_calendar=dict(total_fields=state["fields"],total_projects=state["projects"],
                 fields=registered,more=registered_more,upcoming=upcoming,more_upcoming=upcoming_more),
                 unconfirmed_research=dict(**dict(counts),historical_disagreements=conflicts,
                 upcoming_candidates=candidates,more_upcoming_candidates=candidates_more,
                 recent_historical_disagreements=disagreements,more_historical_disagreements=disagreements_more))
+
+    library=db.execute("""SELECT count(*) documents,coalesce(sum(d.state='ready'),0) AS ready
+           FROM library_documents d JOIN projects p ON p.id=d.project
+           WHERE p.mode='strict' AND p.enabled=1 AND p.paused=0""").fetchone()
+    if library["documents"]:
+        recent=db.execute("""SELECT p.name project_name,d.name,d.sha256,d.origin,d.revision,d.findings
+                 FROM library_documents d JOIN projects p ON p.id=d.project
+                 WHERE d.state='ready' AND d.review_status<>'archived' AND p.mode='strict' AND p.enabled=1
+                 AND p.paused=0 ORDER BY d.created_ns DESC,d.id LIMIT 8""").fetchall()
+        items=[]
+        for row in recent:
+            record=dict(row); fs=json.loads(record.pop("findings") or "[]")
+            record["first_quote"]=fs[0]["quote"] if fs else None
+            record["candidate_count"]=len(fs)
+            items.append(record)
+        result["unconfirmed_research"]["library"]={**dict(library),"recent":items,"trust":"unverified"}
+    return result
 
 def update(db, *, now=None):
     """Run inside research tick's protected transaction. No other tables can be changed."""
