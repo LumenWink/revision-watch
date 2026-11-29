@@ -8,7 +8,7 @@ applicable deadlines, and independently recorded approval context. **Verified pu
 are review-only in the default product.** A separate synthetic sandbox demonstrates autonomous
 execution against disposable data. One workspace stop revokes work across every project.
 
-**LumenWink · Small lights. Bright ideas.**
+**LumenWink · Small lights. Bright ideas.** See [brand artwork and usage](docs/BRAND.md).
 Agentware 2026 · Research & Study · MIT · Linux x86_64
 
 ## Research Library and safe unattended work

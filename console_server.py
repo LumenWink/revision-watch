@@ -34,6 +34,8 @@ ASSETS = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/lumenwink-icon.svg": ("lumenwink-icon.svg", "image/svg+xml"),
+    "/lumenwink-favicon.png": ("lumenwink-favicon.png", "image/png"),
 }
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
