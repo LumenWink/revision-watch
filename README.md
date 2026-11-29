@@ -17,7 +17,11 @@ The **Research** tab is automatically populated from verified notice evidence re
 background worker. Tasks and conflicts are advisory records, not changes to the formal schedule.
 A separate controlled sandbox can commit a scoped structured decision without language-model
 authority. It is **not** an integration with a real institution or a production write switch.
-See [two-lane architecture and the sandbox replay](docs/V11-TWO-LANES.md).
+The **Workspace agenda → Research brief** button opens an automatically stored, downloadable
+summary with the registered schedule kept separate from candidate dates. Optional [explicitly
+enabled local note intake](docs/RESEARCH-NOTE-INBOX.md) preserves original Markdown and its
+evidence fingerprint without changing deadlines. See [two-lane architecture and the sandbox
+replay](docs/V11-TWO-LANES.md).
 
 ## Product console
 
