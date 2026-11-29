@@ -93,7 +93,8 @@ def mentions(line: str, target: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(target)}(?![\w-])", line, re.I) is not None
 
 def review(auth: Authorization, intake_source: str, document: str, *,
-           literal_scope_keywords: bool = False, max_advance_days: int = 0) -> Review:
+           literal_scope_keywords: bool = False, max_advance_days: int = 0,
+           exact_candidate_pair: bool = False) -> Review:
     """The source identifier comes from the trusted intake, never from document text."""
     raw = document.encode("utf-8")
     digest = sha256(raw).hexdigest()
@@ -124,7 +125,7 @@ def review(auth: Authorization, intake_source: str, document: str, *,
         if re.search(r"\b(?:registration|kickoff|code freeze|internal prep|award|payment)\b",
                      ownership_line, re.I):
             return Review("ambiguous_field_ownership", digest, ())
-        if len(matched) != 1:
+        if len(matched) != 1 or (exact_candidate_pair and len(re.findall(STAMP, line)) != 2):
             return Review("ambiguous_date_pair", digest, ())
         try:
             old, new = map(timestamp, matched[0])

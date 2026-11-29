@@ -11,6 +11,8 @@ const stopHint="Old queued notices are not replayed. Clear the stop, then re-ena
 const reasons={
   source_authentication_required:["No publisher signature","Find the official source, then import a fresh notice signed by the enrolled publisher. Pasting text cannot authorize a change."],
   nonoperative_notice_context:["Not an operative notice","Wait for the actual published decision. A signed draft or rehearsal cannot change the deadline."],
+  ambiguous_date_pair:["More than one possible date pair","Ask the publisher for one signed revision with just two dates on the scoped line."],
+  semantic_context_too_large:["Notice too long for full local review","Request a shorter signed notice. The model was not run on a truncated version."],
   conflicting_revisions:["Conflicting dates in one notice","Ask the publisher to issue a single confirmed old and new date."],
   out_of_scope_date_change:["Change outside the permitted extension","This field only permits a scoped extension. Other dates are never changed automatically."],
   source_signature_invalid:["Signature did not match","Check the issuing publisher and target field, then request a new signed file."],
@@ -163,6 +165,13 @@ function render() {
     if(x.run){
       const link=el("details",null,"receipt");
       link.append(el("summary","View trace reference"),el("p",x.run,"mono"));
+      if(x.candidate_source_line&&x.candidate_source_sha256){
+        if(x.semantic_category==="operative_notice")link.append(el("p","Model reported an operative notice."));
+        if(x.semantic_category==="operative_status_not_confirmed")link.append(el("p","Model did not confirm operative status."));
+        if(x.verdict==="semantic_context_too_large")link.append(el("p","The model did not run: the complete notice exceeded its input limit."));
+        link.append(el("p","Scope and date checks selected original source line "+x.candidate_source_line+"."),
+                    el("p","Original line SHA-256: "+x.candidate_source_sha256,"mono"));
+      }
       n.firstElementChild.append(link);
     }
     return n;

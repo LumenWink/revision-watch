@@ -157,16 +157,21 @@ def linux_worker_guard():
     return arm
 
 
-def ask_model(binary, model, text, stop, invoke, *, system_prompt=SYSTEM, launcher=None):
+def ask_model(binary, model, text, stop, invoke, *, system_prompt=SYSTEM, launcher=None,
+              context_tokens=1536, prompt_bytes_limit=None):
     if stop():
         return "cancelled", None
     safe_text = text.replace("<|", "[|").replace("|>", "|]")
     prompt = (f"<|im_start|>system\n{system_prompt}<|im_end|>\n<|im_start|>user\n"
               f"{safe_text}<|im_end|>\n<|im_start|>assistant\n")
-    argv = [str(binary), "-m", str(model), "-ngl", "0", "-t", "2", "-c", "1536",
+    if prompt_bytes_limit is not None and len(prompt.encode("utf-8")) > prompt_bytes_limit:
+        return "semantic_context_too_large", None
+    argv = [str(binary), "-m", str(model), "-ngl", "0", "-t", "2", "-c", str(context_tokens),
             "-n", "8", "--temp", "0", "--no-display-prompt", "--no-conversation", "--simple-io",
             "--no-warmup", "--grammar", 'root ::= "ALLOW" | "HOLD"', "-p", prompt]
     env = {"PATH": os.defpath, "LD_LIBRARY_PATH": str(binary.parent), "LC_ALL": "C.UTF-8"}
+    if prompt_bytes_limit is not None:
+        argv.insert(-2, "--no-context-shift")
     opts = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 start_new_session=True, env=env, preexec_fn=linux_worker_guard())
     proc = subprocess.Popen(argv, **opts) if launcher is None else launcher(argv, opts)
