@@ -1,5 +1,8 @@
 # Review-first strict console experiment
 
+Historical research workflow. The standard V10 console is review-only for verified publisher projects.
+Use the disposable synthetic script to reproduce this exact write path; see [current approvals](APPROVALS.md).
+
 V9 does not give the notice, model, source signature or finality signature independent permission to write. A strict field requires an operator-enabled scope, both V8 proofs, an independently pre-existing versioned decision captured by the local operator, the local model's approval, the same current baseline/revision, and an unchanged stop/permission state. The system atomically consumes the one matching decision when it actually writes. Multiple still-active decisions on a baseline are a conflict, even if one has the proposed new date.
 
 When a source-authenticated, in-scope notice lacks the necessary authority, the worker still processes the notice into a **read-only candidate**. The Review pane can show the exact original excerpt and digest, scoped old and proposed instants where unambiguous, and the model's advisory assessment. Ambiguous or unsafe text may show only a hold reason and retained source evidence. A human can archive findings or dismiss the review; neither action can grant permission. The admitted job cannot become writable after the operator adds authority, even if it is still queued. Operators must make a separate new intake with valid proof; historical jobs are not replayed. The loopback GUI uses the existing signed envelope upload; approval enrollment is intentionally CLI-only. No tools or network authority are given to the model.

@@ -410,7 +410,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             self._json(exc.status, {"error": exc.message})
 
 
-def main() -> int:
+def main(*, synthetic_trial=False) -> int:
     from console_core import Store
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -423,7 +423,10 @@ def main() -> int:
     cfg = parser.parse_args()
     if not 0 <= cfg.port <= 65535:
         parser.error("--port must be between 0 and 65535.")
-    store = Store(cfg.workspace, cfg.binary, cfg.model, start_worker=True)
+    store = Store(cfg.workspace, cfg.binary, cfg.model)
+    if not synthetic_trial:
+        store.enable_strict_review_preview()
+    store.start_worker()
     try:
         with PrivateConsoleServer(store, cfg.port) as server:
             print(f"Revision Watch private console: {server.origin}/", flush=True)

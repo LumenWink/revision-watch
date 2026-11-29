@@ -94,7 +94,8 @@ def match_status(store, project, *, run):
             raise KeyError(run)
         result=dict(run=run,state=j["state"],reason=j["reason"],kind=j["submit_kind"],
                     label=j["label"],field=j["field_name"],field_id=j["field"],current=j["current"],
-                    current_revision=j["current_revision"],notice_sha256=j["digest"])
+                    current_revision=j["current_revision"],notice_sha256=j["digest"],
+                    workspace_review_only=p["mode"]=="strict" and store._strict_review_preview(db))
         if p["mode"]!="strict":
             return dict(result,match_status="sandbox_not_applicable")
         admitted=db.execute("""SELECT a.id,a.reference,a.consumed_run

@@ -12,6 +12,7 @@ const reasons={
   source_authentication_required:["No publisher signature","Find the official source, then import a fresh notice signed by the enrolled publisher. Pasting text cannot authorize a change."],
   nonoperative_notice_context:["Not an operative notice","Wait for the actual published decision. A signed draft or rehearsal cannot change the deadline."],
   finality_attestation_required:["Source verified, but independent claims are missing","The notice can be analyzed for review. It cannot change the calendar."],
+  independent_approval_review_only_profile:["Verified project is review-only","The agent prepares a review candidate; this product profile does not change real project dates."],
   independent_approval_required:["Independent adopted decision required","This candidate does not have a separate, already-effective decision record. Review cannot authorize it."],
   independent_approval_missing_at_commit:["Approval not available at commit","Nothing changed. Check that an exact adopted decision is still active."],
   independent_approval_ambiguous:["Multiple matching approval records","Nothing changed. Resolve the conflicting decision records before any new intake."],
@@ -126,8 +127,8 @@ function render() {
   if(v.agendaMode){renderAgenda();return;}
   if(!p)return;
   $("title").textContent=p.name;
-  $("mode").textContent=p.mode==="sandbox"?"TEST SANDBOX · SYNTHETIC PUBLISHER":"VERIFIED PUBLISHER WORKSPACE";
-  $("summary").textContent=p.mode==="sandbox"?"Test the real agent with isolated synthetic notices.":"Track deadlines from notices signed by your enrolled publisher.";
+  $("mode").textContent=p.mode==="sandbox"?"TEST SANDBOX · SYNTHETIC PUBLISHER":p.review_only?"VERIFIED PUBLISHER · REVIEW ONLY":"VERIFIED PUBLISHER · RESEARCH REPLAY";
+  $("summary").textContent=p.mode==="sandbox"?"Test the real agent with isolated synthetic notices.":p.review_only?"Review changes from your enrolled publisher. The agent cannot update formal project dates in this workspace.":"Research mode with disposable synthetic records.";
   $("paused").hidden=!p.paused;
   $("recover").hidden=!p.paused || v.console.paused || d.recover_supported===false;
   $("recover").disabled=v.busy||!!p.busy;
@@ -147,7 +148,7 @@ function render() {
   $("sample").disabled=!!(v.busy||p.paused||!d.model_ready||p.enabled===false||!fields.some(f=>f.enabled));
   renderGuide(p,d,fields);
   changed("fields",[fields,p.enabled,p.paused],()=>list("fields",fields.map(f=>
-    row(f.label,human(f.field)+" · "+fmt(f.current || f.baseline)+"   ·   Revision "+(f.revision||f.version||1),badge(f.enabled&&p.enabled&&!p.paused?(f.advance_enabled?"Temporary advance grant":"Extensions allowed"):"Read only",f.enabled&&p.enabled&&!p.paused?"":"neutral"))
+    row(f.label,human(f.field)+" · "+fmt(f.current || f.baseline)+"   ·   Revision "+(f.revision||f.version||1),badge(p.review_only?(f.enabled&&p.enabled&&!p.paused?"Review enabled":"Not monitoring"):f.enabled&&p.enabled&&!p.paused?(f.advance_enabled?"Temporary advance grant":"Extensions allowed"):"Read only",p.review_only&&!f.enabled?"neutral":""))
   ),"No deadline fields."));
   changed("changes",d.changes,()=>list("changes",(d.changes||[]).map(c=>{
     const f=fields.find(f=>fieldID(f)===(c.field_id||c.field));
@@ -187,9 +188,9 @@ function render() {
   }),"No events have been recorded."));
   changed("settings",[p, v.busy],()=>{
     const rows=[row("Publisher identifier",p.source,p.mode==="sandbox"?badge("Sandbox"):null),
-      row("Project processing","Enabling permits only scoped extensions from the enrolled publisher. Disabling preserves history.",button(p.enabled?"Disable":"Enable",()=>action("permissions",{enabled:!p.enabled},"Project permission updated.")))];
+      row("Project processing",p.review_only?"Enabling prepares read-only reviews from the enrolled publisher. Disabling preserves history.":"Enabling permits only scoped extensions from the enrolled publisher. Disabling preserves history.",button(p.enabled?"Disable":"Enable",()=>action("permissions",{enabled:!p.enabled},"Project permission updated.")))];
     for(const f of fields){
-      const b=button(f.enabled?"Revoke write":"Authorize write",()=>action("permissions",{enabled:!f.enabled,field_id:fieldID(f)},"Field permission updated."));
+      const b=button(p.review_only?(f.enabled?"Disable intake":"Enable intake"):f.enabled?"Revoke write":"Authorize write",()=>action("permissions",{enabled:!f.enabled,field_id:fieldID(f)},"Field permission updated."));
       b.disabled=v.busy||p.paused;
       const exp=f.advance_expires_at;
       const ops=el("div",null,"field-ops");
@@ -198,8 +199,9 @@ function render() {
         else openAdvance(f);
       });
       advance.disabled=!!(v.busy||p.paused||!p.enabled||!f.enabled);
-      ops.append(b,advance);
-      rows.push(row(f.label+" · "+human(f.field),(f.enabled?(f.advance_enabled?
+      ops.append(b);
+      if(!p.review_only)ops.append(advance);
+      rows.push(row(f.label+" · "+human(f.field),(p.review_only?"Read-only review scope.":f.enabled?(f.advance_enabled?
         "Extension or one earlier revision until "+exp+".":"Extensions only unless you add a temporary grant."):"No writes to this milestone.")+"\nField ID: "+fieldID(f),ops,true));
     }
     rows[1].querySelector("button").disabled=v.busy||p.paused;
@@ -558,6 +560,7 @@ function openApprovalMatch(run){
   return approvalDialog("Approval match","/approval-match?"+new URLSearchParams({run}),(body,x)=>{
     body.append(el("p",approvalMatchLabels[x.match_status]||"No independent approval match is available."),
       el("p","Read-only comparison. An exact match alone does not grant write authority; it cannot change or replay an existing notice.","hint"));
+    if(x.workspace_review_only)body.append(el("p","Verified projects in this workspace do not change formal dates.","hint"));
     approvalDetails(body,[["Deadline field",x.label+" · "+x.field],["Notice outcome",human(x.state)],["Outcome reason",human(x.reason)],
       ["Current baseline",fmt(x.current)],["Current revision",x.current_revision],["Previous date",x.old?fmt(x.old):null],["Proposed date",x.new?fmt(x.new):null],
       ["Model assessment (advisory)",x.candidate_assessment?human(x.candidate_assessment):null],["Approval at intake",x.admitted_reference],["Notice SHA-256",x.notice_sha256,true]]);

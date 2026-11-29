@@ -257,6 +257,7 @@ class Store:
         return {
             "id": p["id"], "name": p["name"], "source": p["source"], "mode": p["mode"],
             "finality_required": p["mode"] == "strict",
+            "review_only": p["mode"] == "strict" and self._strict_review_preview(db),
             "finality_enrolled": self._finality_key(db, p["id"]) is not None,
             "demo": p["mode"] == "sandbox", "built_in": bool(p["built_in"]),
             "enabled": bool(p["enabled"]), "paused": bool(p["paused"]), "fields": fields,
@@ -273,6 +274,21 @@ class Store:
     @staticmethod
     def _console_paused(db):
         return bool(db.execute("SELECT value FROM console_control WHERE name='paused'").fetchone()[0])
+
+    @staticmethod
+    def _strict_review_preview(db):
+        return db.execute("SELECT 1 FROM console_control WHERE name='strict_review_preview'").fetchone() is not None
+
+    def enable_strict_review_preview(self):
+        """One-way product profile. Research uses a separate disposable workspace."""
+        with self.db() as db, self.write(db):
+            if not db.execute("INSERT OR IGNORE INTO console_control VALUES('strict_review_preview',1)").rowcount:
+                return
+            for row in db.execute("SELECT id FROM projects WHERE mode='strict'").fetchall():
+                project=row["id"]
+                count=self._quarantine(db,project,"strict_project_review_preview")
+                self._clear_project_advances(db,project)
+                self._event(db,project,"strict_review_preview_activated",quarantined_or_cancelling=count)
 
     def _console_state(self, db):
         return {
@@ -467,6 +483,8 @@ class Store:
             self._ensure_unpaused(db)
             p = self._project_row(db, project)
             f = self._select_field(db, project, field_id)
+            if enabled and p["mode"]=="strict" and self._strict_review_preview(db):
+                raise RuntimeError("Strict projects in this workspace prepare reviews only; no advance grant can be created.")
             if enabled and (p["paused"] or not p["enabled"] or not f["enabled"]):
                 raise RuntimeError("Enable this project and field before authorizing an earlier date.")
             if not enabled and f["advance_nonce"] is None:
@@ -646,6 +664,9 @@ class Store:
                         db,p,f,claim["old"],claim["new"],sha256(body).hexdigest(),now=time.time())
                     if approval_id is None:
                         reason=approval_reason
+                    elif self._strict_review_preview(db):
+                        reason="independent_approval_review_only_profile"
+                        approval_id=None
             digest = sha256(body if body is not None else envelope).hexdigest()
             authorized_candidate = reason == "publisher_mac_verified" and text is not None
             readonly = (p["mode"]=="strict" and text is not None and
@@ -811,6 +832,8 @@ class Store:
             checked_at = time.time()
             if not self._can_write(observed, p, f):
                 state, reason = "cancelled", observed["reason"] or "permission_changed_before_write"
+            elif new is not None and p["mode"]=="strict" and self._strict_review_preview(db):
+                reason="independent_approval_review_only_profile"
             elif new is not None and observed["submit_kind"]!="verified":
                 reason = "read_only_candidate_never_writes"
             elif new is not None and (expires is None or checked_at >= expires):

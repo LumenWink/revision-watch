@@ -1,5 +1,6 @@
 """Synthetic real HTTP, issuer CLI, local CPU model, and SQLite; no real records or keys."""
 from base64 import b64encode
+import argparse
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -18,12 +19,17 @@ M=R/'run/deps/model.gguf'
 sys.path.insert(0,str(R/'tests/semantic'))
 from v7_targeted_development import FIXTURES, TARGET, FIELD, OLD
 
-with tempfile.TemporaryDirectory(prefix='rw9-synthetic-strict-') as p:
+opts=argparse.ArgumentParser(description=__doc__)
+opts.add_argument('--review-preview',action='store_true',help='Verify the normal product profile instead of the synthetic strict-write laboratory.')
+preview=opts.parse_args().review_preview
+with tempfile.TemporaryDirectory(prefix='rw-synthetic-strict-') as p:
     work=Path(p)/'workspace'
     issuer_key=Path(p)/'independent-issuer.key'
     issuer_key.write_bytes(secrets.token_bytes(32))
     issuer_key.chmod(0o600)
-    app=subprocess.Popen([sys.executable,'console_server.py','--workspace',str(work),
+    launcher=['console_server.py'] if preview else ['-c',
+              'import console_server; raise SystemExit(console_server.main(synthetic_trial=True))']
+    app=subprocess.Popen([sys.executable,*launcher,'--workspace',str(work),
                        '--binary',str(B),'--model',str(M)],cwd=R,
                        text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     try:
@@ -48,6 +54,7 @@ with tempfile.TemporaryDirectory(prefix='rw9-synthetic-strict-') as p:
         payload={'name':'Sealed local court','source':'Local simulated clerk','mode':'strict',
                  'fields':[{'label':TARGET,'field':FIELD,'baseline':OLD}]}
         created=req('POST','/api/projects',payload,True)['project']
+        assert created['review_only']==preview
         pid=created['id']
         fid=created['fields'][0]['id']
         proj='/api/projects/'+pid
@@ -60,6 +67,7 @@ with tempfile.TemporaryDirectory(prefix='rw9-synthetic-strict-') as p:
         signed=subprocess.check_output([sys.executable,'console_core.py','--root',str(work),
                                         'create-envelope',pid,fid,str(notice)],cwd=R)
         legacy=req('POST',proj+'/signed',{'field_id':fid,'envelope_b64':b64encode(signed).decode()},True)
+        expected='independent_approval_review_only_profile' if preview else 'finality_attestation_required'
         assert legacy['state']=='queued' and legacy['reason']=='finality_attestation_required'
         t=time.monotonic()
         while time.monotonic()-t<35:
@@ -91,14 +99,40 @@ with tempfile.TemporaryDirectory(prefix='rw9-synthetic-strict-') as p:
                               '--expires-at',str(now+120)],cwd=R))
         assert saved['sha256']==sha256(decision.read_bytes()).hexdigest()
         assert not req('GET',proj)['changes']
+        if preview:
+            # Fresh bytes, fresh source MAC and finality attestation after enrollment.
+            notice.write_text(body+'The approved calendar is available from the office.\n')
+            source_file.write_bytes(subprocess.check_output([sys.executable,'console_core.py','--root',str(work),
+                 'create-envelope',pid,fid,str(notice)],cwd=R))
+            dual=subprocess.check_output([sys.executable,'finality.py','--keyfile',str(issuer_key),
+                 '--envelope',str(source_file),'--project',pid,'--field',fid,'--old',OLD,
+                 '--new','2027-01-14T15:00:00Z','--revision','1','--effective-at',str(now-1),
+                 '--expires-at',str(now+120),'--confirm-operative'],cwd=R)
         put=req('POST',proj+'/signed',{'field_id':fid,'envelope_b64':b64encode(dual).decode()},True)
-        assert put['state']=='queued' and put['sha256']==hold['sha256']
+        assert put['state']=='queued'
+        if not preview:
+            assert put['sha256']==hold['sha256']
+        else:
+            assert put['reason']==expected and put['sha256']!=hold['sha256']
         t=time.monotonic()
         while time.monotonic()-t<35:
             detail=req('GET',proj)
-            if detail['changes']:
+            if not preview and detail['changes']:
+                break
+            if preview and any(x.get('run')==put['run'] and x['state']=='held' for x in detail['pending']):
                 break
             time.sleep(.15)
+        if preview:
+            assert detail['changes']==[]
+            matches=req('GET',proj+'/approval-match?run='+put['run'],authed=True)
+            assert matches['workspace_review_only'] and matches['match_status']=='independent_approval_verified'
+            assert matches['current']=='2027-01-10T15:00:00+00:00' and matches['new']=='2027-01-14T15:00:00+00:00'
+            assert matches['candidate_assessment'] in ('ALLOW','HOLD')
+            assert matches['current_match_id']==saved['id']
+            print(json.dumps({'result':'pass','profile':'product review only','model_assessment':matches['candidate_assessment'],
+                 'approved_packet':True,'actual_strict_writes':0,'intact_baseline':matches['current'],
+                 'exact_candidate':matches['new'],'separate_approval_matches':True},indent=2))
+            sys.exit(0)
         record=detail['changes'][0]
         event=next(e for e in detail['events'] if e['step']=='model_result' and e['run']==put['run'])
         assert (record['current'],record['evidence'],record['sha256'])==(

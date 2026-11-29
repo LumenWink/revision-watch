@@ -128,3 +128,31 @@ class ApprovalTests(unittest.TestCase):
         with self.s.db() as db:
             self.assertIsNone(db.execute("SELECT consumed_run FROM approval_evidence WHERE id=?",
                                          (r["id"],)).fetchone()[0])
+
+    def test_product_preview_never_writes_strict_jobs_but_preserves_reviews(self):
+        from console_core import Store
+        rec=self.actual_approval()
+        text=self.notice()
+        legacy=self.s.ingest(self.pid,self.f,self.dual(text))
+        job=self.s._claim()
+        self.s.enable_strict_review_preview()
+        with patch("semantic_review.classify",return_value=("ALLOW",0)):
+            self.s._run(job)
+        self.assertEqual(self.row(legacy["run"])["state"],"cancelled")
+        restart=Store(self.s.root)
+        restart.enable_strict_review_preview()
+        self.assertTrue(restart.detail(self.pid)["project"]["review_only"])
+        with self.assertRaisesRegex(RuntimeError,"prepare reviews only"):
+            restart.set_advancement(self.pid,self.f,True,120)
+        dual=self.dual(text+"\nThe final circular is available.")
+        fresh=restart.ingest(self.pid,self.f,dual)
+        self.assertEqual(fresh["reason"],"independent_approval_review_only_profile")
+        with patch("semantic_review.classify",return_value=("ALLOW",0)),patch.object(restart,"app_ready",return_value=True):
+            restart._run(restart._claim())
+        item=next(x for x in restart.review_queue(self.pid)["items"] if x["run"]==fresh["run"])
+        self.assertEqual(item["candidate"]["proposed"],self.new)
+        self.assertEqual(item["candidate"]["model_verdict"],"ALLOW")
+        self.assertEqual(restart.detail(self.pid)["changes"],[])
+        with restart.db() as db:
+            self.assertIsNone(db.execute("SELECT consumed_run FROM approval_evidence WHERE id=?",
+                                         (rec["id"],)).fetchone()[0])

@@ -3,9 +3,10 @@
 **A deadline moved. Which deadline?**
 
 A single research announcement can contain several deadlines from different projects.
-Revision Watch reads the notice, prepares a review candidate with original evidence, and changes
-only a precisely authorized field when an independently recorded decision matches. A model's
-“allow” is never permission to write. One workspace stop revokes work across every project.
+Revision Watch reads signed notices locally and prepares review candidates with the original evidence,
+applicable deadlines, and independently recorded approval context. **Verified publisher projects
+are review-only in the default product.** A separate synthetic sandbox demonstrates autonomous
+execution against disposable data. One workspace stop revokes work across every project.
 
 **LumenWink · Small lights. Bright ideas.**
 Agentware 2026 · Research & Study · MIT · Linux x86_64
@@ -57,36 +58,41 @@ python3 -m unittest test_console_core.ConsoleModelTests.test_one_console_stop_ca
 ```
 
 To create another project, enter the publisher identity, exact notice subject and field, and
-initial timezone-qualified ISO timestamp. **Settings → Enable** begins signed intake. Until then
-all writes are disabled. Each field defaults to later revisions only. The **Workspace agenda**
+initial timezone-qualified ISO timestamp. **Settings → Enable** begins signed review intake.
+No action in a verified publisher project can automatically change a formal date in the default console.
+The **Workspace agenda**
 shows chronological milestones, recent committed changes and separate counts for held notices
 and public observations. Choosing Download schedule CSV saves a read-only file locally; it contains
 current schedule fields, not source evidence, pending text or signing state.
 
-### Verify strict review and one actual update
+### Verify the review-only boundary and a separate synthetic update
 
 After installation, run this disposable loopback demonstration. It creates no permanent workspace
 and never uses a real authority; all decisions and test credentials are synthetic.
 
 ```sh
-python3 demo/replay_v9_strict.py
+python3 demo/replay_v9_strict.py --review-preview  # standard console; no business mutation
+python3 demo/replay_v9_strict.py                   # separate disposable strict-write lab
 ```
 
-The same body is held unsigned, then yields a real local model review without writing under
+The review preview supplies valid independent evidence and still verifies that the saved date does
+not change. The strict-write lab uses temporary test data and is not the production profile.
+In that lab, the same body is held unsigned, then yields a real local model review without writing under
 source signature alone. An independently approved fixture and separately authenticated
 finality envelope then allow a **fresh** intake to commit exactly one field. This is a real
 sandboxed execution, not a simulated output. [Strict workflow and trusted-operator limits](docs/V9-REVIEW-FIRST.md)
 · [V9 acceptance and limitations](docs/V9-ACCEPTANCE.md).
 
-### Authorize one earlier revision
+### Authorize one earlier revision in the synthetic sandbox
 
-Enable the project and exact milestone first, then open **Settings → Authorize one advance**.
+Earlier revisions cannot be authorized for verified publisher projects in the default console.
+In an isolated synthetic sandbox, enable the project and exact milestone first, then open **Settings → Authorize one advance**.
 Choose a brief expiry and confirm the one-use grant. It is bound to one field and its current
 revision; it permits a future date no more than seven days earlier. Stop, field/project revocation,
 expiry or any baseline change ends the grant. Other fields stay unchanged.
 
 Have the enrolled publisher issue a **new notice with distinct body text**, naming the exact field,
-prior date and new date. Use the local publisher command below to sign after the grant exists. Strict mode also requires the additional proof and versioned approval in the next section.
+prior date and new date. Use the local publisher command below to sign after the grant exists. The separate strict-write lab requires the additional proof and versioned approval in the next section.
 A long-running publisher can use the same local utility; mere re-signing of identical held,
 quarantined, committed or previously verified bytes never retries them. Grant expiration and
 signed-notice expiry are independently checked inside the commit transaction. No automatic
@@ -104,13 +110,21 @@ python3 console_core.py --root run/operator-console create-envelope PROJECT_ID F
 ```
 
 Take IDs from **Settings**, and use **Submit notice → Import signed notice** on the corresponding
-project and field. A source MAC alone can produce an advisory **review candidate**, not a strict
-write. A trusted issuer provides the [separate finality attestation](docs/V8-FINALITY.md), and a
-local operator registers an [independent, effective, exact approval record](docs/V9-REVIEW-FIRST.md).
-The model still evaluates the notice and may hold it. The browser sends exact bytes, does not
-receive publisher keys and cannot elevate pasted text. For an operator-owned unattended feed, the local publisher can use the same command with
-`publish` instead of `create-envelope` to admit a locally provided authenticated file.
-Do not run that command on arbitrary external text. A web observation never enters the signed queue. Rechecking is a new intake with current proof, not a review override.
+project and field. A verified signed notice can produce an advisory **review candidate**. Open **Needs review**
+to see the recorded exact dates, original evidence, and model assessment. Open **Approvals**
+to filter adopted decision records by project, field, reference, digest or status, or compare
+a candidate with the current exact baseline. No browser button creates an independent approval
+or grants a formal write. A local operator can [import, archive or export original evidence](docs/APPROVALS.md).
+The browser sends exact bytes, does not receive publisher keys and cannot elevate pasted text.
+For an operator-owned feed, the local publisher can use the same command with `publish` instead
+of `create-envelope` to admit a locally provided authenticated file. A web observation never enters
+the signed queue.
+
+**Why review-only?** In a new independent 28-case synthetic test, both earlier strict pipelines
+made three actual incorrect writes among 16 no-write controls and committed five of twelve
+fully approved valid changes. These outcomes were scoped to that benchmark. We preserved the
+working research pipeline in the disposable replay, but do not offer it as a reliable live write
+engine. See [the private-data-safe case study](docs/CASE-STUDY.md).
 
 ### Experimental public source observations
 
@@ -174,13 +188,13 @@ Two notices can contain the same precise date line. A committee's adopted decisi
 
 - **Source proof:** strict mode checks a MAC covering the enrolled local publisher, exact bytes, validity and declared purpose. It proves possession of the enrolled secret, not public website identity or truth.
 - **Content:** the agent checks chronology, field ownership and evidence; known non-operative or unclear forms hold. The model judges context and can veto a candidate. An authentic notice or model approval alone cannot authorize a write.
-- **Write authorization:** strict console code requires both scoped proofs and a separately recorded decision. It rechecks scope, revision, expiry and stop state and consumes the decision in the same transaction.
+- **Write profiles:** the standard console permanently latches verified publisher projects to review-only in its SQLite workspace. The disposable research replay demonstrates both scoped proofs, exact independent approval consumption, revision, expiry and stop checks in the same transaction. Do not start a pre-V10 executable on the same workspace; earlier executables do not enforce the preview latch.
 
 [Model comparison and independent acceptance](docs/INDEPENDENT-ACCEPTANCE.md) · [Architecture](AGENT.md) · [Safety and limits](SAFETY.md) · [Trap Pack report](tests/trap-pack/RESULTS.md) · [Video evidence](evidence/capture/).
 
 ## Historical prototype scope and recovery
 
-The optional legacy replay can use `--signed`. For the current strict demonstration use `python3 demo/replay_v9_strict.py` using pinned dependencies as shown above. The default, unsigned replay is a trusted-local-folder only exercise: no publisher proof. Neither mode crawls websites, reads email or updates a production calendar. Inputs require short UTF-8 notices with the exact subject and field and explicit ISO timestamps with offsets. In strict mode the operator separately enrolls a trusted, purpose-specific publisher, holds its secret outside the sandbox, and avoids placing untrusted or mixed documents into an issued-revision feed.
+The optional legacy replay can use `--signed`. The strict-write demonstration `python3 demo/replay_v9_strict.py` uses temporary fixtures and pinned dependencies; it is not the real-project default. The default, unsigned replay is a trusted-local-folder only exercise: no publisher proof. Neither mode crawls websites, reads email or updates a production calendar. Inputs require short UTF-8 notices with the exact subject and field and explicit ISO timestamps with offsets. In strict mode the operator separately enrolls a trusted, purpose-specific publisher, holds its secret outside the sandbox, and avoids placing untrusted or mixed documents into an issued-revision feed.
 
 Duplicate bodies do not write twice. A notice based on a previous or missing revision holds; the agent does not buffer or automatically reconsider that exact body when its predecessor later appears. The enrolled publisher may issue a distinct, authenticated notice anchored to the now-current deadline. A rejected item or unsupported format does not become authorized on the next poll.
 

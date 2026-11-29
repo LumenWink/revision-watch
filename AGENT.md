@@ -1,8 +1,9 @@
 # Agent design
 
-> **V9 strict console:** source-only authenticated notices can produce read-only candidates;
-> live writes also require independent finality and a matching already-effective operator-verified
-> decision. See [V9 review-first scope](docs/V9-REVIEW-FIRST.md). Older examples below are historical where they differ.
+> **Current product: real project dates are review-only.** Approval evidence is inspectable, not a
+> button that changes dates. The genuine write and stop demonstration runs against synthetic data.
+> The write path described below is the controlled research path, not the default product.
+> See [the review-first operator workflow](docs/APPROVALS.md).
 
 
 **Research & Study.** Maintain one authorized submission deadline in an auditable local registry.
