@@ -1,0 +1,15 @@
+# Optional unattended research-note inbox
+
+This is an owner-controlled local **filing** capability, separate from calendar, publisher/source and approval permissions. It costs nothing and requires no model, network credentials or calendar writes. Blank, invalid, oversized or unsupported files are skipped. Notes are untrusted data, not instructions; this feature does not render HTML, run commands, follow URLs or open anything referenced by the text.
+
+Start the normal local console (its existing supervisor must run). Use the private workspace and project ID:
+
+```sh
+python3 console_core.py --root WORKSPACE note-enable PROJECT_ID
+python3 console_core.py --root WORKSPACE note-list PROJECT_ID
+python3 console_core.py --root WORKSPACE note-disable PROJECT_ID
+```
+
+The first command returns a fresh, private inbox path. Put an owner-controlled UTF-8 Markdown note there, with an ordinary `# Heading` and paragraph or list. Write to a staging filename and rename it into place as `NAME.md` after closing it; do not edit files in place. Use simple ASCII filenames, at most 8,000 bytes of content per note, and at most 128 total items in the directory (including staging and processed files). Processed originals may be moved out by the owner. The worker files one eligible note per project per second, up to 500 archived notes per project, preserving the digest of exact original bytes, filename, timestamp, plain title/excerpt and bullet count. Already filed content or a previously accepted filename in the same generation does not create another record. Originals are not copied into the archive or altered by the program.
+
+Explicit inbox disable, project stop and console-wide emergency stop retire the inbox before any later archive commit. Existing archive remains visible. Recovery does not reactivate it; explicit enable creates a new path, so notes in retired paths do not backfill. Ordinary supervisor restart without a stop keeps an already-authorized path and digest history. Access is restricted to that specific private directory, pinned to its original inode; symlinks, hard links, nonregular files and modified-in-flight inputs are skipped. It is still the owner's responsibility to drop only material intended for local filing.

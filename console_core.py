@@ -5,6 +5,7 @@ import advancement
 import approval
 import decision_feed
 import finality
+import note_inbox
 from contextlib import contextmanager
 import ctypes
 from datetime import timedelta
@@ -124,6 +125,7 @@ class Store:
                 advancement.install(db)
                 db.executescript(watch_service.SCHEMA)
                 db.executescript(decision_feed.SCHEMA)
+                note_inbox.install(db)
                 research_digest.install(db)
         if start_worker:
             self.start_worker()
@@ -525,6 +527,7 @@ class Store:
             if not p["paused"]:
                 db.execute("UPDATE projects SET paused=1,epoch=epoch+1 WHERE id=?", (project,))
                 watch_service.stop_for(db, project)
+                note_inbox.stop_for(db, project)
                 count = self._quarantine(db, project, "project_stopped")
                 self._clear_project_advances(db, project)
                 self._event(db, project, "stop_accepted", quarantined_or_cancelling=count,
@@ -541,6 +544,7 @@ class Store:
                 accepted = time.monotonic_ns()
                 for project in projects:
                     watch_service.stop_for(db, project["id"])
+                    note_inbox.stop_for(db, project["id"])
                     count = self._quarantine(db, project["id"], "console_stopped")
                     self._event(db, project["id"], "console_stop_accepted",
                                 quarantined_or_cancelling=count, monotonic_ns=accepted)
@@ -1024,6 +1028,7 @@ class Store:
                     self._reap_interrupted()
                     watch_service.recover_interrupted(self)
                     research_digest.tick(self)
+                    note_inbox.tick(self)
                     last_sweep = time.monotonic()
                 if decision_feed.tick(self):
                     continue
@@ -1110,6 +1115,9 @@ def main():
     observe = commands.add_parser("structured-status")
     observe.add_argument("project")
     observe.add_argument("field")
+    for command in ("note-enable","note-disable","note-list"):
+        notes=commands.add_parser(command)
+        notes.add_argument("project")
     parse = parser.parse_args()
     try:
         if parse.command == "worker":
@@ -1117,6 +1125,11 @@ def main():
             if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parse.parent_pid:
                 return 125
             Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop()
+        elif parse.command in ("note-enable","note-disable","note-list"):
+            store=Store(parse.root)
+            operation={"note-enable":note_inbox.enable,"note-disable":note_inbox.disable,
+                       "note-list":note_inbox.list_notes}[parse.command]
+            print(json.dumps(operation(store,parse.project)))
         elif parse.command=="structured-enroll":
             decision_feed.enroll(Store(parse.root),parse.project,parse.field,
                                  finality.read_private_file(parse.keyfile,32,secret=True))
