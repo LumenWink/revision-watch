@@ -24,3 +24,18 @@ permission and state checks inside the final write transaction → audit and evi
   or identical already-admitted bodies. Local files remain under the operator's responsibility.
 
 For details on the original scenario CLI and shared semantics, see [AGENT.md](../AGENT.md).
+
+## V5 observation and review lanes
+
+**Signed lane:** enrolled publisher → envelope admission → project/field scope → deterministic date
+and continuity checks → local model may veto → atomic state change, only if still authorized.
+
+**Observation lane:** user-configured public HTTPS → isolated bounded GET → retained raw snapshot
+and normalized visible-text comparison → optional read-only local model triage → evidence list
+for human review. No conversion to an envelope, keys, model tools or business-write code path.
+The worker shares the emergency-stop latch; fetch and model registration use a transaction that
+serializes against stop. The two recovered permissions are still explicit and separate.
+
+**Human review lane:** after a hold has already reached terminal state, an operator can search the
+original evidence metadata or append one closure receipt. Resolution never touches jobs or fields,
+does not enqueue anything, and cannot rewrite the signed digest. V4 databases migrate additively.

@@ -14,7 +14,8 @@ Agentware 2026 · Research & Study · MIT · Linux x86_64
 
 The local console manages multiple research projects. Each project owns an independent publisher
 key and up to five explicitly configured deadline fields. New projects start with processing disabled.
-No account, paid API, or cloud database is required.
+No account, paid API, or cloud database is required. Review decisions free active queue space
+without erasing the original notice. An optional public-source watcher is experimental and read-only.
 
 ### Start here
 
@@ -35,7 +36,8 @@ running. Do not expose the port or forward it. Later, omit the bootstrap flag fo
    synthetic project, or **Create project** to define your own. The example is real but not a
    production publisher; loading it again never resets its state.
 2. In **Try the agent on a deadline**, choose **Send unsigned copy**. Open **Needs review** to see
-   why it held. Return to Overview, choose **Send signed extension** for the same unchanged
+   why it held. Use **Close review** to save your findings and archive it, then switch to **Archived** to
+   find the preserved evidence. Return to Overview, choose **Send signed extension** for the same unchanged
    baseline, and watch without clicking or approving anything. The underlying bytes are identical;
    the demonstration only changes source proof. One deadline reaches revision 2; its neighbor
    stays on revision 1. Open **View change receipt** and **Audit log**.
@@ -44,6 +46,7 @@ running. Do not expose the port or forward it. Later, omit the bootstrap flag fo
    The audit records whether an actual model process was running and its exit was verified.
    Clearing the workspace latch leaves projects paused: recover and then enable each separately.
    An old queued notice cannot come back silently. Committed changes stay readable.
+   Public source watches remain disabled after recovery until independently enabled again.
 4. To test the stop **during** actual inference without racing the model, run the included check:
 
 ```sh
@@ -56,7 +59,7 @@ all writes are disabled. Each field explicitly authorizes an extension only.
 
 ### Working with a verified publisher
 
-The source entered in the console is an identity label, never a URL the agent fetches. A new project
+The signed publisher label in Settings is separate from URLs under Public sources. A new project
 gets a private local shared key. Enrollment is an operator responsibility. Keep the state folder
 private and only provision its key to a genuinely trusted publisher; anyone who can read it can sign.
 For local integration testing, the publisher-side utility can prepare a file using the enrolled key:
@@ -69,11 +72,25 @@ Take IDs from **Settings**, and use **Submit notice → Import signed notice** o
 project and field. The browser sends exact bytes, does not receive publisher keys and cannot elevate
 pasted text. For an operator-owned unattended feed, the local publisher can use the same command with
 `publish` instead of `create-envelope` to admit a locally provided authenticated file.
-Do not run that command on arbitrary external text. HTTPS can authenticate a host and protect a
-transport; neither a public page nor an RSS feed alone grants registry-write authority. No web, RSS,
-mail, or external calendar polling is included in this release.
+Do not run that command on arbitrary external text. A web observation never enters the signed
+queue. Rechecking is a fresh signed import via the original admission policy, not a review override.
 
-[Release limits](docs/RELEASE-SCOPE.md) · [Architecture](docs/CONSOLE-ARCHITECTURE.md) · [V4 check scope](docs/V4-ACCEPTANCE.md)
+### Experimental public source observations
+
+In **Public sources → Add source**, enter a final public HTTPS URL for a small HTML, UTF-8 text,
+RSS or Atom resource. Choose a 5 minute to 24 hour interval. The local supervisor checks it while
+the console service stays running, whether or not the browser is open. The first successful read
+saves a baseline; subsequent changed visible text can be tagged by the local model as a possible
+deadline match. Both possible matches and uncertain changes remain read-only observations. The
+receipt includes URL, UTC acquisition time, exact fetched bytes displayed as text, and SHA-256.
+Consent for a project’s signed writes does not give a webpage any authority.
+
+No sign-in, redirects, proxies, linked pages, JavaScript, mail, or calendars. Configure only endpoints
+you are permitted to poll, avoid credentials in URLs, and use the final URL. Direct public DNS/TLS
+is required. **This test host reported DNS unavailable** for real public URLs; successful response,
+deduplication and matching were tested with controlled fetch responses, not validated as production
+Internet monitoring. A fetch failure schedules the next eligible interval without creating evidence.
+[Verified and experimental behavior](docs/RELEASE-SCOPE.md) · [Acceptance](docs/V5-ACCEPTANCE.md).
 
 ### Current limits
 
@@ -84,7 +101,9 @@ month-name formats with a timezone. It does not infer missing dates, zones or an
 for “tomorrow.” The model judges operative intent; deterministic checks bind the project, field,
 timestamps, source, expiry and final write. It does not decide where to write. Exact duplicates and
 unaligned revisions do not get an automatic second chance; the trusted publisher can issue a
-distinct notice anchored to the current revision.
+distinct notice anchored to the current revision. The live queue holds up to 500 items per project.
+Resolved items leave active capacity, remain searchable under Archived, and do not release the
+original digest for replay. This is bounded local storage, not unlimited retention.
 
 ## Original scenario replays (optional)
 

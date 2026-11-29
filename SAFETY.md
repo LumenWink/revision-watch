@@ -29,3 +29,19 @@ same-origin operator action, scoped to synthetic data. Reopening it never resets
 revision, permissions, publisher or stop state. The unsigned and signed primer sends the
 same body only while that field's baseline is unchanged; source proof, not matching text,
 admits the signed copy. The product does not include web or RSS acquisition.
+
+## Public observations and review receipts (V5)
+
+The optional watcher classifies bounded public text without granting it authority. It never
+signs a notice, grants a field, queues signed processing, or commits an observed date. The fetch
+program passes only a validated public HTTPS endpoint to a bounded, supervised GET; it is not
+a general-purpose browser or an OS sandbox. Observed HTML is displayed as text. By design it
+cannot use redirect or proxy, private network, recursive link, or credential fallbacks. Monitor
+triage can be wrong; a suggestion or non-match never authorizes action or erases evidence.
+
+Closing a held case creates a durable review receipt, retaining the original job, digest, and
+trace. It releases an active slot but does not create or reschedule work. Immutable history and
+evidence stores have explicit caps, with no silent deletion. For a new write attempt, obtain a
+fresh authenticated notice anchored to current state. A stop cancels active observation as well
+as signed processing; separately re-enable sources after recovering a project. See the
+[verified scope and constraints](docs/RELEASE-SCOPE.md).

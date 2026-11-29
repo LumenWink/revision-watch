@@ -1,0 +1,214 @@
+{
+  "clips": [
+    {
+      "signed_trigger_s": 0.512
+    },
+    {
+      "signed_visible_result_s": 7.167,
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "revision": 2,
+      "unchanged_neighbor": true
+    },
+    {
+      "clip": "05-commit",
+      "captured_duration": 7.662,
+      "samples": 49
+    },
+    {
+      "public_source_attempt": "dns_unavailable",
+      "snapshots": 0
+    },
+    {
+      "stop_model_started_s": 0.58,
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841"
+    },
+    {
+      "stop_verified_event": {
+        "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+        "step": "model_result",
+        "stamp": 1795960941761465699,
+        "field_id": "80c9b0699d3a431fa2397936569c319e",
+        "stop_to_verified_exit_ms": 40.39,
+        "verdict": "cancelled_worker_exited",
+        "verified_worker_exit": true,
+        "worker_exit_code": -9
+      },
+      "stop_result_s": 0.685,
+      "revisions": [
+        2,
+        1
+      ]
+    },
+    {
+      "clip": "08-emergency",
+      "captured_duration": 2.085,
+      "samples": 16
+    }
+  ],
+  "events": [
+    {
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+      "step": "cancelled",
+      "stamp": 1795960941762326013,
+      "current": null,
+      "field_id": "80c9b0699d3a431fa2397936569c319e",
+      "line": 2,
+      "previous": null,
+      "reason": "console_stopped",
+      "sha256": "c0b73f908447358c5e41c9c22126135cfdab6672143ce070de920af0e7ad4bb7"
+    },
+    {
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+      "step": "model_result",
+      "stamp": 1795960941761465699,
+      "field_id": "80c9b0699d3a431fa2397936569c319e",
+      "stop_to_verified_exit_ms": 40.39,
+      "verdict": "cancelled_worker_exited",
+      "verified_worker_exit": true,
+      "worker_exit_code": -9
+    },
+    {
+      "run": null,
+      "step": "console_stop_accepted",
+      "stamp": 1795960941721259822,
+      "monotonic_ns": 857776079576,
+      "quarantined_or_cancelling": 1
+    },
+    {
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+      "step": "cancelling",
+      "stamp": 1795960941721211094,
+      "reason": "console_stopped"
+    },
+    {
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+      "step": "model_started",
+      "stamp": 1795960941645562955,
+      "field_id": "80c9b0699d3a431fa2397936569c319e",
+      "pid": 288
+    },
+    {
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+      "step": "policy",
+      "stamp": 1795960941636268431,
+      "field_id": "80c9b0699d3a431fa2397936569c319e",
+      "reason": "eligible_for_semantic_review",
+      "supported_date_normalization": false
+    },
+    {
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+      "step": "started",
+      "stamp": 1795960941634180981,
+      "field_id": "80c9b0699d3a431fa2397936569c319e",
+      "sha256": "c0b73f908447358c5e41c9c22126135cfdab6672143ce070de920af0e7ad4bb7"
+    },
+    {
+      "run": "7b1d03e29c2f4f3a86c6990e9fcd8841",
+      "step": "queued",
+      "stamp": 1795960941527889969,
+      "actor": "synthetic_sandbox_publisher",
+      "field_id": "80c9b0699d3a431fa2397936569c319e",
+      "purpose": "issued_deadline_revision",
+      "reason": "publisher_mac_verified",
+      "sha256": "c0b73f908447358c5e41c9c22126135cfdab6672143ce070de920af0e7ad4bb7"
+    },
+    {
+      "run": "62d2ce3622ff4c04beaec8b36d483b10",
+      "step": "watch_enabled",
+      "stamp": 1795960939388958743,
+      "interval_seconds": 900,
+      "operation": "observe_only_periodic"
+    },
+    {
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "step": "committed",
+      "stamp": 1795960938114367840,
+      "current": "2026-12-08T09:00:00+00:00",
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "line": 2,
+      "previous": "2026-12-05T09:00:00+00:00",
+      "reason": "authorized_field_updated",
+      "sha256": "2e942eb9da0b6eab2ef1cdc89a3a930e12fbd5c35e573c19f2827262ff8f490c"
+    },
+    {
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "step": "model_result",
+      "stamp": 1795960938112394250,
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "verdict": "ALLOW",
+      "verified_worker_exit": false,
+      "worker_exit_code": 0
+    },
+    {
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "step": "model_started",
+      "stamp": 1795960931838748311,
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "pid": 136
+    },
+    {
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "step": "policy",
+      "stamp": 1795960931830139495,
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "reason": "eligible_for_semantic_review",
+      "supported_date_normalization": false
+    },
+    {
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "step": "started",
+      "stamp": 1795960931827046226,
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "sha256": "2e942eb9da0b6eab2ef1cdc89a3a930e12fbd5c35e573c19f2827262ff8f490c"
+    },
+    {
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "step": "queued",
+      "stamp": 1795960931796914308,
+      "actor": "synthetic_sandbox_publisher",
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "purpose": "issued_deadline_revision",
+      "reason": "publisher_mac_verified",
+      "sha256": "2e942eb9da0b6eab2ef1cdc89a3a930e12fbd5c35e573c19f2827262ff8f490c"
+    },
+    {
+      "run": "e102048b7df143dab8960aa96240e5de",
+      "step": "review_closed",
+      "stamp": 1795960930776560990,
+      "authorization_unchanged": true,
+      "outcome": "recorded",
+      "review_only": true
+    },
+    {
+      "run": "e102048b7df143dab8960aa96240e5de",
+      "step": "hold",
+      "stamp": 1795960930187357963,
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "reason": "source_authentication_required",
+      "sha256": "2e942eb9da0b6eab2ef1cdc89a3a930e12fbd5c35e573c19f2827262ff8f490c"
+    },
+    {
+      "run": null,
+      "step": "project_created",
+      "stamp": 1795960929740893685,
+      "fields": 2,
+      "mode": "sandbox"
+    }
+  ],
+  "changes": [
+    {
+      "run": "7f113c90e57a45eebdbac69d801b4b9b",
+      "state": "committed",
+      "reason": "authorized_field_updated",
+      "sha256": "2e942eb9da0b6eab2ef1cdc89a3a930e12fbd5c35e573c19f2827262ff8f490c",
+      "field_id": "706c6c22f8a946718cf2a04dc434ce62",
+      "label": "Fellowship Round A",
+      "field": "submission deadline",
+      "line": 2,
+      "evidence": "Fellowship Round A submission deadline moved from 2026-12-05T09:00:00+00:00 to 2026-12-08T09:00:00+00:00.",
+      "previous": "2026-12-05T09:00:00+00:00",
+      "current": "2026-12-08T09:00:00+00:00",
+      "revision": 2
+    }
+  ]
+}
