@@ -140,13 +140,16 @@ def read_only(kind, text):
         title = next((line.lstrip("# ").strip() for line in usable if line.startswith("#")), "")
         paragraph=[]
         for line in usable[1:] if usable and usable[0].startswith("#") else usable:
-            if line and not line.startswith(("#","-","*")):
+            if line and not line.startswith("#") and not re.match(r"(?:[-*+]|[0-9]{1,3}[.)])(?:\s|$)", line):
                 paragraph.append(line)
             elif paragraph:
                 break
+        bullets = [item.strip() for line in usable
+                   if (matched := re.fullmatch(r"(?:[-*+]|[0-9]{1,3}[.)])\s+(.*)", line))
+                   and (item := re.sub(r"^\[[ xX]\]\s+", "", matched[1]))]
         return {"findings":["invisible_formatting_lines_excluded"] if flagged else [],
                 "flagged_lines":flagged,"review_type":"lecture_note_digest","title":excerpt(title),
-                "evidence":excerpt(" ".join(paragraph)), "bullet_count":sum(x.startswith(("- ","* ")) for x in usable)}
+                "evidence":excerpt(" ".join(paragraph or bullets[:3])), "bullet_count":len(bullets)}
     if kind == "txt":
         timed=re.compile(r"^\[\d\d:\d\d:\d\d\]\s+")
         relevant=[{"line":i,"evidence":excerpt(line)} for i,line in enumerate(text.splitlines(),1)

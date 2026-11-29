@@ -28,3 +28,23 @@ class Archive(unittest.TestCase):
             p.write_text(original.replace("Recall","New"))
             self.assertEqual(json.loads(run("file-note",str(p)))["step"],"write_denied")
             self.assertEqual(json.loads(run("notes"))["title"],"Recall notes")
+
+
+    def test_bullet_only_note_is_read_only_until_operator_files_it(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            p = root / "observations.md"
+            fixture = "# Greenhouse observations\n\n- Seedlings reached two centimeters.\n1. Repeat after increasing light.\n"
+            p.write_text(fixture)
+            cmd = [sys.executable, str(AGENT), "--workspace", str(root / "state")]
+
+            def call(*args):
+                return subprocess.check_output(cmd + list(args), text=True, timeout=5)
+            call("init")
+            self.assertEqual(json.loads(call("inspect", str(p)))["write_authority"], False)
+            self.assertFalse(call("notes"))
+            self.assertEqual(json.loads(call("file-note", str(p)))["step"], "study_note_filed")
+            self.assertEqual(json.loads(call("file-note", str(p)))["step"], "note_already_filed")
+            self.assertEqual(json.loads(call("notes"))["summary"],
+                             "Seedlings reached two centimeters. Repeat after increasing light.")
+            self.assertEqual(p.read_text(), fixture)

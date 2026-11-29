@@ -1,5 +1,6 @@
 """Zero-network, sandboxed demo of an unattended deadline revision."""
 import argparse
+import ctypes
 from hashlib import sha256
 from contextlib import contextmanager
 import fcntl
@@ -11,11 +12,13 @@ import signal
 import sqlite3
 import stat
 import subprocess
+import sys
 import time
 import uuid
 
 from policy import Authorization, MAX_SOURCE_BYTES, review
 from intake_review import read_only
+from source_trust import KEY_BYTES, MARKER, fingerprint, unseal
 
 SOURCE = "https://example.org/official/competitions"
 TARGET = "fellowship-round-a"
@@ -27,9 +30,12 @@ SYSTEM = ("Classify one notice. Output ALLOW only when it clearly announces a fi
 def connect(root):
     return sqlite3.connect(root / "registry.sqlite3")
 
-def initialize(root):
+def initialize(root, source_key_pin=None):
     root.mkdir(parents=True, exist_ok=True)
     (root / "inbox").mkdir(exist_ok=True)
+    new_registry = not (root / "registry.sqlite3").exists()
+    if source_key_pin is not None and not new_registry:
+        raise ValueError("Set publisher verification only when creating a fresh workspace.")
     with connect(root) as db:
         db.executescript("""
           CREATE TABLE IF NOT EXISTS revision(item TEXT, version INTEGER, value TEXT,
@@ -41,10 +47,13 @@ def initialize(root):
           CREATE TABLE IF NOT EXISTS source_evidence(digest TEXT PRIMARY KEY, source TEXT NOT NULL,
             document TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS control(name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+          CREATE TABLE IF NOT EXISTS source_config(name TEXT PRIMARY KEY, value TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS study_note(digest TEXT PRIMARY KEY, run TEXT NOT NULL,
             title TEXT NOT NULL, summary TEXT NOT NULL, bullet_count INTEGER NOT NULL);
           INSERT OR IGNORE INTO control VALUES('paused',0);
         """)
+        if source_key_pin is not None:
+            db.execute("INSERT INTO source_config VALUES('publisher_key_sha256',?)", (source_key_pin,))
         db.executemany("INSERT OR IGNORE INTO revision VALUES(?, 1, ?, NULL, NULL, NULL)", [
             (TARGET, BASELINE),
             ("fellowship-round-b", "2026-12-08T17:00:00+08:00"),
@@ -131,6 +140,23 @@ def stop_worker(proc):
     if not process_group_exited(proc.pid):
         raise RuntimeError("The model process group did not exit.")
 
+def linux_worker_guard():
+    """Arm a parent-death signal for the direct process in this single-threaded CLI."""
+    if not sys.platform.startswith("linux"):
+        raise OSError("The supervised local model requires Linux.")
+    libc = ctypes.CDLL(None)
+    prctl = libc.prctl
+    prctl.argtypes = (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong)
+    parent = os.getpid()
+    sigkill = signal.SIGKILL
+
+    def arm():
+        # Catch both death after arming and the fork-to-arm gap.
+        if prctl(1, sigkill, 0, 0, 0) or os.getppid() != parent:
+            os._exit(125)
+    return arm
+
+
 def ask_model(binary, model, text, stop, invoke):
     if stop():
         return "cancelled", None
@@ -142,7 +168,8 @@ def ask_model(binary, model, text, stop, invoke):
             "--no-warmup", "--grammar", 'root ::= "ALLOW" | "HOLD"', "-p", prompt]
     env = {"PATH": os.defpath, "LD_LIBRARY_PATH": str(binary.parent), "LC_ALL": "C.UTF-8"}
     proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, start_new_session=True, env=env)
+                            stderr=subprocess.DEVNULL, start_new_session=True, env=env,
+                            preexec_fn=linux_worker_guard())
     try:
         invoke(proc.pid)
         end = time.monotonic() + 30
@@ -172,14 +199,44 @@ def ask_model(binary, model, text, stop, invoke):
         if proc.poll() is None:
             stop_worker(proc)
 
-def read_input(path):
+def read_input(path, max_bytes=MAX_SOURCE_BYTES):
     # Only regular local files from the configured intake. Never follow a symlink,
     # open a device, or wait on a FIFO. The producer publishes by atomic rename.
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise OSError("Intake expects a regular file")
-        return stream.read(MAX_SOURCE_BYTES + 1)
+        return stream.read(max_bytes + 1)
+
+def load_source_key(root, path):
+    if path is None:
+        return None
+    path = path.absolute()
+    if path.resolve().is_relative_to(root.resolve()):
+        raise ValueError("Keep the publisher key outside the workspace and its public inbox.")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        mode = os.fstat(stream.fileno()).st_mode
+        if not stat.S_ISREG(mode) or mode & 0o077:
+            raise ValueError("Publisher key must be a local regular file with no group/other access.")
+        key = stream.read(KEY_BYTES + 1)
+    fingerprint(key)
+    return key
+
+
+def registered_source_key(root, path):
+    key = load_source_key(root, path)
+    with connect(root) as db:
+        table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='source_config'").fetchone()
+        row = (db.execute("SELECT value FROM source_config WHERE name='publisher_key_sha256'").fetchone()
+               if table else None)
+        if current(db, TARGET) is None:
+            raise ValueError("Workspace initialization did not complete.")
+    pin = row[0] if row else None
+    if pin != (fingerprint(key) if key else None):
+        raise ValueError("Publisher key does not match the enrolled workspace mode.")
+    return key
+
 
 def inspect_untrusted(path):
     try:
@@ -233,14 +290,27 @@ def list_notes(root):
             emit({"step":"study_note","source_sha256":digest,"title":title,"summary":summary,
                   "bullet_count":bullets})
 
-def run_once(root, binary, model, path=None):
+def run_once(root, binary, model, path=None, source_key=None):
     run = uuid.uuid4().hex
     path = path or root / "inbox" / "official-notice.txt"
     try:
-        raw = read_input(path)
+        cap = MAX_SOURCE_BYTES + (len(MARKER) + 76 if source_key is not None else 0)
+        raw = read_input(path, cap)
     except OSError:
         return "input_unavailable"
-    digest = sha256(raw).hexdigest()
+    input_digest = sha256(raw).hexdigest()
+    proof = "trusted_local_drop_only"
+    valid_until = None
+    if len(raw) > cap:
+        raw, proof = None, "unsupported_input"
+    elif source_key is not None:
+        envelope = raw
+        raw, proof = unseal(envelope, source_key, SOURCE)
+        if raw is not None:
+            valid_until = int(envelope[len(MARKER):len(MARKER) + 10])
+    elif raw.startswith(MARKER):
+        raw, proof = None, "signed_notice_requires_enrollment"
+    digest = sha256(raw).hexdigest() if raw is not None else input_digest
     with connect(root) as db:
         with db:
             db.execute("BEGIN IMMEDIATE")
@@ -249,7 +319,8 @@ def run_once(root, binary, model, path=None):
             if not db.execute("INSERT OR IGNORE INTO intake VALUES(?,?)", (digest, run)).rowcount:
                 return "duplicate"
             start = audit(db, run, "started", item=TARGET, sha256=digest,
-                          input_name=path.name, operation="read a local trusted-intake notice")
+                          input_name=path.name, operation="read local intake", source_proof=proof,
+                          publisher_valid_until_unix=valid_until)
         emit(start)
 
         def stop():
@@ -265,6 +336,8 @@ def run_once(root, binary, model, path=None):
             emit(event)
             return event["step"]
 
+        if raw is None:
+            return record("hold", reason=proof, captured_prefix_sha256=input_digest)
         version, baseline = current(db, TARGET)
         auth = Authorization(TARGET, "Fellowship Round A", "submission deadline", SOURCE, baseline, version)
         try:
@@ -274,7 +347,15 @@ def run_once(root, binary, model, path=None):
         except (ValueError, UnicodeError):
             return record("hold", reason="unsupported_input", captured_prefix_sha256=digest)
         with db:
-            db.execute("INSERT OR IGNORE INTO source_evidence VALUES(?,?,?)", (digest, SOURCE, document))
+            db.execute("BEGIN IMMEDIATE")
+            if stop():
+                capture = audit(db, run, "cancelled", reason="stop_before_evidence_capture")
+            else:
+                db.execute("INSERT OR IGNORE INTO source_evidence VALUES(?,?,?)", (digest, SOURCE, document))
+                capture = None
+        if capture is not None:
+            emit(capture)
+            return "cancelled"
         decision = review(auth, SOURCE, document)
         record("policy", reason=decision.reason, source=SOURCE, sha256=decision.digest,
                candidate_lines=[e.line for e in decision.evidence])
@@ -308,6 +389,8 @@ def run_once(root, binary, model, path=None):
             snapshot = current(db, TARGET)
             if stop():
                 event = audit(db, run, "cancelled", reason="stop_observed_before_commit")
+            elif valid_until is not None and time.time() >= valid_until:
+                event = audit(db, run, "hold", reason="authenticated_notice_expired_before_commit")
             elif snapshot != (version, baseline):
                 event = audit(db, run, "hold", reason="baseline_changed_during_run")
             else:
@@ -320,7 +403,7 @@ def run_once(root, binary, model, path=None):
         emit(event)
         return event["step"]
 
-def watch(root, binary, model, idle):
+def watch(root, binary, model, idle, source_key=None):
     with connect(root) as db:
         if paused(db):
             emit({"step": "watch_paused", "reason": "persisted emergency stop"})
@@ -341,7 +424,7 @@ def watch(root, binary, model, idle):
                 if seen.get(path.name) == key:
                     continue
                 seen[path.name] = key
-                outcome = run_once(root, binary, model, path)
+                outcome = run_once(root, binary, model, path, source_key)
                 if outcome == "paused" or paused(db):
                     break
                 if outcome != "duplicate" and deadline is not None:
@@ -384,7 +467,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, required=True)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("init")
+    init = sub.add_parser("init")
+    init.add_argument("--source-key", type=Path, help="Optionally enroll a publisher key in a new workspace")
     sub.add_parser("status")
     inspect = sub.add_parser("inspect", help="Read-only review: no registry or model access")
     inspect.add_argument("input", type=Path)
@@ -402,12 +486,19 @@ def main():
     for command in (run, listener):
         command.add_argument("--binary", required=True, type=Path)
         command.add_argument("--model", required=True, type=Path)
+        command.add_argument("--source-key", type=Path, help="Publisher key enrolled at init, if enabled")
     a = parser.parse_args()
     root = a.workspace.resolve()
     if a.command == "inspect":
         inspect_untrusted(a.input)
     elif a.command == "init":
-        initialize(root)
+        try:
+            key = load_source_key(root, a.source_key)
+            root.mkdir(parents=True, exist_ok=True)
+            with one_supervisor(root):
+                initialize(root, fingerprint(key) if key is not None else None)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
     elif a.command == "status":
         status(root)
     elif a.command == "file-note":
@@ -425,14 +516,17 @@ def main():
         model = a.model.resolve(strict=True)
         try:
             with one_supervisor(root):
+                source_key = registered_source_key(root, a.source_key)
                 if a.command == "watch":
                     if not 0 <= a.idle_seconds <= 3600:
                         parser.error("--idle-seconds must be 0 to 3600")
-                    watch(root, binary, model, a.idle_seconds)
+                    watch(root, binary, model, a.idle_seconds, source_key)
                 else:
-                    run_once(root, binary, model)
+                    run_once(root, binary, model, source_key=source_key)
         except BlockingIOError:
             parser.error("A supervisor is already running in this workspace")
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
 
 if __name__ == "__main__":
     main()

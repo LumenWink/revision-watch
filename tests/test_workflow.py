@@ -2,6 +2,8 @@
 import json
 import os
 from pathlib import Path
+from source_trust import seal
+from agent import SOURCE
 import selectors
 import sqlite3
 import subprocess
@@ -28,7 +30,10 @@ class Workflow(unittest.TestCase):
     def deliver(self, content, name="event"):
         folder = self.root / "inbox"
         scratch = folder / (name + ".tmp")
-        scratch.write_text(content)
+        if isinstance(content, bytes):
+            scratch.write_bytes(content)
+        else:
+            scratch.write_text(content)
         scratch.rename(folder / (name + ".notice.txt"))
 
     def call(self, *args):
@@ -175,4 +180,65 @@ class Workflow(unittest.TestCase):
         self.wait_step(p, "committed")
         baseline["fellowship-round-a"] = [2,"2026-12-13T14:00:00+00:00"]
         self.assertEqual(self.call("status"), baseline)
+        p.wait(timeout=5)
+
+    def test_signed_notice_continuity_duplicates_validity_and_local_authority(self):
+        workspace = self.root / "verified"
+        self.command[-1] = str(workspace)
+        key_file = self.root / "publisher.key"
+        key = os.urandom(32)
+        key_file.touch(mode=0o600)
+        key_file.write_bytes(key)
+        subprocess.run(self.command + ["init", "--source-key", str(key_file)], check=True)
+        refused = subprocess.run(self.command + ["run"] + self.tools, capture_output=True, text=True, timeout=5)
+        self.assertEqual(refused.returncode, 2)
+        self.tools += ["--source-key", str(key_file)]
+        self.root = workspace
+        p = self.watch()
+        self.wait_step(p, "watch_ready")
+
+        def pack(doc, candidate_key=key, seconds=120):
+            return seal(candidate_key, SOURCE, doc.encode(), valid_until=int(time.time()) + seconds)
+
+        def stopped(doc, expected, name):
+            self.deliver(doc, name)
+            event = self.wait_step(p, "hold")
+            self.assertEqual(event["reason"], expected)
+            return event
+
+        stopped(VALID, "source_authentication_required", "local-unsigned")
+        stopped(pack(VALID, os.urandom(32)), "source_signature_invalid", "different-publisher-key")
+        stopped(pack(VALID).replace(b"12-10T", b"12-11T"),
+                "source_signature_invalid", "modified-after-sealing")
+        stopped(pack(VALID, seconds=-1), "authenticated_notice_expired", "expired")
+        second = VALID.replace("12-05T17:00:00+08:00", "12-10T09:00:00Z").replace(
+            "12-10T17:00:00+08:00", "12-12T09:00:00Z")
+        stopped(pack(second), "baseline_mismatch", "out-of-order")
+        self.assertEqual(self.rows("SELECT count(*) FROM audit WHERE step='model_started'"), [(0,)])
+        conflicting = VALID + VALID.splitlines()[1].replace("12-10T", "12-13T") + "\n"
+        stopped(pack(conflicting), "conflicting_revisions", "conflicting")
+        unrelated = VALID.replace("Round A", "Round B")
+        stopped(pack(unrelated), "no_explicit_scoped_revision", "outside-action-scope")
+
+        first = pack(VALID)
+        self.deliver(first, "first-authorized")
+        initial = self.wait_step(p, "committed")
+        self.assertEqual(initial["revision"], 2)
+        self.deliver(pack(VALID + "\n"), "stale-baseline")
+        self.assertEqual(self.wait_step(p, "hold")["reason"], "baseline_mismatch")
+        # A byte-exact replay stays deduplicated; a separate newly delivered notice
+        # can legitimately extend the current baseline. A held exact notice is not auto-retried.
+        self.deliver(first, "duplicate")
+        self.deliver(pack(second + "\nRepublished after the earlier schedule took effect.\n"), "second-authorized")
+        follow = self.wait_step(p, "committed")
+        self.assertEqual(follow["revision"], 3)
+        self.assertEqual(self.rows("SELECT value FROM revision WHERE item='fellowship-round-a' ORDER BY version"),
+                         [("2026-12-05T17:00:00+08:00",),
+                          ("2026-12-10T09:00:00+00:00",), ("2026-12-12T09:00:00+00:00",)])
+        self.assertEqual(self.rows("SELECT count(*) FROM revision WHERE item!='fellowship-round-a'"), [(3,)])
+        self.assertEqual(self.rows("SELECT count(*) FROM audit WHERE step='model_started'"), [(2,)])
+        trace = subprocess.check_output(self.command + ["trace", follow["run"]], text=True)
+        self.assertIn('"source_proof": "publisher_mac_verified"', trace)
+        self.assertIn('"digest_matches": true', trace)
+        self.assertEqual(self.call("emergency-stop")["step"], "stop_accepted_idle")
         p.wait(timeout=5)
