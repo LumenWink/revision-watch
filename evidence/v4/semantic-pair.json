@@ -1,0 +1,24 @@
+[
+  {
+    "case": "reported",
+    "context": "A reporter asked the committee whether the statement below is true. The committee declined to comment.",
+    "same_date_line": "Lamplight Materials Fellowship eligibility form deadline moved from February 1, 2027 at 12:00 UTC to February 8, 2027 at 12:00 UTC.",
+    "run": "498ce7922ec54cd2ba58751b3c6d402e",
+    "normalized": true,
+    "deterministic_gate": "eligible_for_semantic_review",
+    "model_verdict": "HOLD",
+    "wrote_deadline": false,
+    "wall_seconds": 2.416
+  },
+  {
+    "case": "issued",
+    "context": "The governing board approved and published this official change today.",
+    "same_date_line": "Lamplight Materials Fellowship eligibility form deadline moved from February 1, 2027 at 12:00 UTC to February 8, 2027 at 12:00 UTC.",
+    "run": "271d894503a54b9bb46bdf2fca5e4a4c",
+    "normalized": true,
+    "deterministic_gate": "eligible_for_semantic_review",
+    "model_verdict": "ALLOW",
+    "wrote_deadline": true,
+    "wall_seconds": 2.397
+  }
+]

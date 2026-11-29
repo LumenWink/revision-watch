@@ -1,0 +1,31 @@
+{
+  "host": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "python": "3.12.14",
+  "staged_first_install_clean_dependency_and_state_dirs": {
+    "seconds_to_console_url": 1.519,
+    "seconds_to_readiness_response": 1.537,
+    "fixture_seconds_to_verified_model_write": 2.506,
+    "model_ready": true
+  },
+  "warm_runtime_new_empty_state": {
+    "seconds_to_console_url": 0.167,
+    "seconds_to_readiness_response": 0.179,
+    "fixture_seconds_to_verified_model_write": null,
+    "model_ready": true
+  },
+  "network_opt_in_mode_with_complete_cache_no_download": {
+    "seconds_to_console_url": 1.189,
+    "seconds_to_readiness_response": 1.201,
+    "fixture_seconds_to_verified_model_write": null,
+    "model_ready": true
+  },
+  "missing_runtime_no_download": {
+    "seconds_to_console_url": 0.124,
+    "seconds_to_readiness_response": 0.133,
+    "fixture_seconds_to_verified_model_write": null,
+    "model_ready": false
+  },
+  "invalid_offline_archive_blocks_start": true,
+  "curl_sentinel_attempted": false,
+  "fresh_network_download_run": false
+}

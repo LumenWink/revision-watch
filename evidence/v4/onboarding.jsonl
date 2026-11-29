@@ -1,0 +1,2 @@
+{"case": "real_loopback_first_use", "empty_by_default": true, "existing_example_opened_without_permission_reset": true, "issued_real_model_and_one_write": true, "latch_blocks_creation": true, "one_optional_example": true, "origin_and_operator_checked": true, "same_raw_digest": true, "unsigned_no_inference": true}
+{"case": "historical_migration_with_real_committed_revision", "history_and_latch_preserved": true, "renamed_scope_and_revoked_field_preserved": true, "same_local_key_material": true, "same_project": true}

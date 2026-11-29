@@ -1,0 +1,82 @@
+{
+  "marks": {
+    "open": 0.0006,
+    "load": 7.0213,
+    "unsigned": 13.2077,
+    "signed": 20.4326,
+    "trigger": 23.0306,
+    "commit": 25.4611,
+    "receipt": 30.4691,
+    "create": 38.5997,
+    "stop_prep": 49.8901,
+    "stop_trigger": 54.0951,
+    "stop_click": 54.186,
+    "stop_other": 63.2181,
+    "recovery": 68.2933,
+    "end": 75.5883
+  },
+  "browser_errors": [],
+  "external_browser_requests": [],
+  "unsigned": {
+    "run": "6766ab1a9a464abf947cc99e5b8784bd",
+    "state": "held",
+    "reason": "source_authentication_required",
+    "sha256": "2e942eb9da0b6eab2ef1cdc89a3a930e12fbd5c35e573c19f2827262ff8f490c",
+    "field_id": "1b6e0e183c7e43f3be0cc128dc7105e7",
+    "label": "Fellowship Round A",
+    "field": "submission deadline",
+    "line": null,
+    "evidence": null
+  },
+  "committed": {
+    "run": "2826c6de4f9046bca8a8a1ff35103ee9",
+    "state": "committed",
+    "reason": "authorized_field_updated",
+    "sha256": "2e942eb9da0b6eab2ef1cdc89a3a930e12fbd5c35e573c19f2827262ff8f490c",
+    "field_id": "1b6e0e183c7e43f3be0cc128dc7105e7",
+    "label": "Fellowship Round A",
+    "field": "submission deadline",
+    "line": 2,
+    "evidence": "Fellowship Round A submission deadline moved from 2026-12-05T09:00:00+00:00 to 2026-12-08T09:00:00+00:00.",
+    "previous": "2026-12-05T09:00:00+00:00",
+    "current": "2026-12-08T09:00:00+00:00",
+    "revision": 2
+  },
+  "final_example_revisions": [
+    2,
+    1
+  ],
+  "stop_events": [
+    {
+      "run": "e2db564ae2b642819a6d9b91129be277",
+      "step": "cancelled",
+      "stamp": 1795947642004468622,
+      "current": null,
+      "field_id": "8c9b101f859a4c28aa8ce4312fb1b742",
+      "line": 2,
+      "previous": null,
+      "reason": "console_stopped",
+      "sha256": "c0b73f908447358c5e41c9c22126135cfdab6672143ce070de920af0e7ad4bb7"
+    },
+    {
+      "run": "e2db564ae2b642819a6d9b91129be277",
+      "step": "model_result",
+      "stamp": 1795947641999143187,
+      "field_id": "8c9b101f859a4c28aa8ce4312fb1b742",
+      "stop_to_verified_exit_ms": 44.59,
+      "verdict": "cancelled_worker_exited",
+      "verified_worker_exit": true,
+      "worker_exit_code": -9
+    },
+    {
+      "run": null,
+      "step": "console_stop_accepted",
+      "stamp": 1795947641954580336,
+      "monotonic_ns": 9315735366760,
+      "quarantined_or_cancelling": 1
+    }
+  ],
+  "workspace_clear_did_not_resume": true,
+  "browser_worker_runtime": "578b2e30fcd59526af1f05c5e0a23561141ebb23",
+  "evidence_note": "Actual disposable local browser capture. The signed trigger-to-result interval is uninterrupted. The workspace stop is a second trial."
+}
