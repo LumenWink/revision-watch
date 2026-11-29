@@ -1,0 +1,5 @@
+{"case": "commit-first", "persisted_order": ["committed", "stop_accepted"], "retained_revision": 2, "sibling_unpaused": true}
+{"case": "stop-first", "persisted_order": ["stop_accepted", "cancelled"], "retained_revision": 1, "sibling_unpaused": true}
+{"case": "live_stop_restart_restore_no_reactivation", "project_restored_disabled": true, "queued_quarantined": true, "real_worker_exit": true, "same_notice_not_reactivated": true, "sibling_revision": 2}
+{"case": "crash_stop_restart", "direct_process": "absent", "first_state": "quarantined", "queued_state": "quarantined", "recovery": "accepted", "sibling_committed": true}
+{"abandoned_job_quarantined": true, "case": "crash_inside_final_transaction", "integrity": "ok", "no_implicit_replay": true, "revision_stayed_1": true, "sibling_committed": true}

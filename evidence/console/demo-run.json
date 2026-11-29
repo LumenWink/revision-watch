@@ -1,0 +1,72 @@
+{
+  "runtime": "7ac509cbcae57943d4be5cb1100f140a8bf632bf",
+  "recording_notes": "Captured from a real browser run in a disposable sandbox. Film is edited between chapters; the trigger-to-commit interval was retained continuously.",
+  "marks_seconds": {
+    "open": 0.0,
+    "create": 7.472,
+    "unverified": 22.032,
+    "run": 29.612,
+    "trigger": 32.803,
+    "result": 37.982,
+    "evidence": 46.18,
+    "stop_prepare": 54.419,
+    "stop_trigger": 57.714,
+    "stop_click": 57.832,
+    "other_project": 66.171,
+    "recovery": 71.291,
+    "end": 78.673
+  },
+  "project_field_revisions_after_stop": [
+    2,
+    1
+  ],
+  "second_project_untouched": true,
+  "external_browser_requests": [],
+  "browser_errors": [],
+  "committed_changes": [
+    {
+      "run": "792c5ae555d14ea9aedddb0c4dba4a14",
+      "state": "committed",
+      "reason": "authorized_field_updated",
+      "sha256": "44bccb1cc28a51754f1000f9121a319aa3080ebea751256cbb2c50e97322a0df",
+      "field_id": "daeb3c06f5b540a0ac3ffa603cf02a8a",
+      "label": "Atlas field study",
+      "field": "submission deadline",
+      "line": 2,
+      "evidence": "Atlas field study submission deadline moved from 2026-12-05T09:00:00+00:00 to 2026-12-08T09:00:00+00:00.",
+      "previous": "2026-12-05T09:00:00+00:00",
+      "current": "2026-12-08T09:00:00+00:00",
+      "revision": 2
+    }
+  ],
+  "stop_events": [
+    {
+      "run": "189f56aebf114312851082cb67360eb0",
+      "step": "cancelled",
+      "stamp": 1795945442575413452,
+      "current": null,
+      "field_id": "0dbfe39eb2834660ae39b1a559db6d14",
+      "line": 2,
+      "previous": null,
+      "reason": "console_stopped",
+      "sha256": "09da2d3842c3b1c07acd6c4ccfbcebc296d3f902cbabc2e7cfc26186059ff301"
+    },
+    {
+      "run": "189f56aebf114312851082cb67360eb0",
+      "step": "model_result",
+      "stamp": 1795945442567999657,
+      "field_id": "0dbfe39eb2834660ae39b1a559db6d14",
+      "stop_to_verified_exit_ms": 36.01,
+      "verdict": "cancelled_worker_exited",
+      "verified_worker_exit": true,
+      "worker_exit_code": -9
+    },
+    {
+      "run": null,
+      "step": "console_stop_accepted",
+      "stamp": 1795945442532149252,
+      "monotonic_ns": 7116312903584,
+      "quarantined_or_cancelling": 1
+    }
+  ]
+}

@@ -103,6 +103,8 @@ Do not run that command on arbitrary external text. HTTPS can authenticate a hos
 transport; neither a public page nor an RSS feed alone grants registry-write authority. No web, RSS,
 mail, or external calendar polling is included in this release.
 
+[Product acceptance and reproducible checks](docs/V3-ACCEPTANCE.md)
+
 ### Current limits
 
 Project names and processing permissions are editable. The publisher and field identities are
