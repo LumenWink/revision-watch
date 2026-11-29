@@ -1051,7 +1051,9 @@ def main():
     remove.add_argument("approval_id")
     imported=commands.add_parser("import-approval")
     imported.add_argument("project")
+    imported.add_argument("field")
     imported.add_argument("approval_file")
+    imported.add_argument("--sha256",required=True,help="digest of the separately verified artifact")
     archive=commands.add_parser("archive-approvals")
     archive.add_argument("project")
     export=commands.add_parser("export-approval")
@@ -1072,15 +1074,17 @@ def main():
             # Only a trusted local operator can call this, after authenticating
             # the original decision through their independently enrolled source.
             document=finality.read_private_file(parse.approval_file,approval.MAX_DOCUMENT)
+            if sha256(document).hexdigest()!=parse.sha256:
+                raise ValueError("Approval artifact does not match the operator-confirmed SHA-256.")
             try:
                 artifact=json.loads(document)
-                if not isinstance(artifact,dict) or artifact.get("project")!=parse.project:
+                if (not isinstance(artifact,dict) or artifact.get("project")!=parse.project
+                        or artifact.get("field")!=parse.field):
                     raise ValueError
-                field=artifact["field"]
                 details={k:artifact[k] for k in ("reference","old","new","revision","effective_at","expires_at")}
             except (ValueError,KeyError,RecursionError) as exc:
-                raise ValueError("Approval artifact must identify this exact project and include its full decision fields.") from exc
-            print(json.dumps(Store(parse.root).register_approval(parse.project,field,document=document,**details)))
+                raise ValueError("Approval artifact must identify the exact project and field, and include its full decision fields.") from exc
+            print(json.dumps(Store(parse.root).register_approval(parse.project,parse.field,document=document,**details)))
         elif parse.command in ("record-approval","revoke-approval"):
             store=Store(parse.root)
             if parse.command=="record-approval":
