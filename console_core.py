@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import review_queue
+import research_library
 import research_digest
 import signal
 import sqlite3
@@ -127,6 +128,7 @@ class Store:
                 db.executescript(decision_feed.SCHEMA)
                 note_inbox.install(db)
                 research_digest.install(db)
+                db.executescript(research_library.SCHEMA)
         if start_worker:
             self.start_worker()
 
@@ -269,7 +271,7 @@ class Store:
             "enabled": bool(p["enabled"]), "paused": bool(p["paused"]), "fields": fields,
             **{k: field[k] for k in ("label", "baseline", "current", "revision")},
             "busy": bool(db.execute("SELECT 1 FROM jobs WHERE project=? AND state IN ('processing','cancelling')",
-                                    (p["id"],)).fetchone() or db.execute("SELECT 1 FROM watches WHERE project=? AND ticket IS NOT NULL",(p["id"],)).fetchone()),
+                                    (p["id"],)).fetchone() or db.execute("SELECT 1 FROM watches WHERE project=? AND ticket IS NOT NULL",(p["id"],)).fetchone() or research_library.busy(db,p["id"])),
         }
 
     def list_projects(self):
@@ -300,7 +302,8 @@ class Store:
         return {
             "paused": self._console_paused(db),
             "busy": bool(db.execute("SELECT 1 FROM jobs WHERE state IN ('processing','cancelling') "
-                                    "LIMIT 1").fetchone() or db.execute("SELECT 1 FROM watches WHERE ticket IS NOT NULL LIMIT 1").fetchone()),
+                                    "LIMIT 1").fetchone() or db.execute("SELECT 1 FROM watches WHERE ticket IS NOT NULL LIMIT 1").fetchone()
+                        or research_library.busy(db)),
         }
 
     def console_state(self):
@@ -511,6 +514,8 @@ class Store:
 
     def _quarantine(self, db, project, reason, field=None):
         decision_feed.quarantine(db,project,reason,field)
+        if field is None:
+            research_library.quarantine(db,project,reason)
         query = "SELECT id,state FROM jobs WHERE project=? AND state IN ('queued','processing')"
         args = [project]
         if field:
@@ -573,7 +578,8 @@ class Store:
             if not p["paused"]:
                 raise RuntimeError("Project is not stopped.")
             if (db.execute("SELECT 1 FROM jobs WHERE project=? AND state='cancelling'", (project,)).fetchone()
-                    or db.execute("SELECT 1 FROM watches WHERE project=? AND ticket IS NOT NULL", (project,)).fetchone()):
+                    or db.execute("SELECT 1 FROM watches WHERE project=? AND ticket IS NOT NULL", (project,)).fetchone()
+                    or research_library.busy(db,project)):
                 raise RuntimeError("Wait for worker exit confirmation before recovery.")
             db.execute("UPDATE projects SET paused=0,enabled=0,epoch=epoch+1 WHERE id=?", (project,))
             self._event(db, project, "recovered", reason="previous_queue_kept_quarantined_reauthorize_new_notices")
@@ -1024,10 +1030,12 @@ class Store:
         with one_supervisor(self.root):
             watch_service.recover_interrupted(self)
             decision_feed.recover(self)
+            research_library.recover(self)
             last_sweep = 0.0
             while True:
                 if time.monotonic() - last_sweep > 1:
                     self._reap_interrupted()
+                    research_library.settle(self)
                     watch_service.recover_interrupted(self)
                     research_digest.tick(self)
                     note_inbox.tick(self)
@@ -1043,6 +1051,8 @@ class Store:
                                 subprocess.SubprocessError):
                             self._finish(job, "model_or_worker_unavailable")
                         continue
+                if research_library.tick(self):
+                    continue
                 if watch_service.tick(self):
                     continue
                 time.sleep(POLL_INTERVAL)
