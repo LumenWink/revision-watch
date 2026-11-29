@@ -310,7 +310,10 @@ def run_once(root, binary, model, path=None, source_key=None):
             valid_until = int(envelope[len(MARKER):len(MARKER) + 10])
     elif raw.startswith(MARKER):
         raw, proof = None, "signed_notice_requires_enrollment"
-    digest = sha256(raw).hexdigest() if raw is not None else input_digest
+    # Unauthenticated bytes must not reserve the authenticated payload's
+    # dedupe identity if the real publisher later sends exactly that text.
+    digest = (sha256(raw).hexdigest() if raw is not None else
+              sha256(("unverified:" + input_digest).encode("ascii")).hexdigest())
     with connect(root) as db:
         with db:
             db.execute("BEGIN IMMEDIATE")
