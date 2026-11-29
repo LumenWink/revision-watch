@@ -1,0 +1,75 @@
+import json
+from pathlib import Path
+import time
+from unittest.mock import patch, Mock
+
+from approval_fixture import register
+import unittest
+import test_finality
+
+
+class ApprovalTests(unittest.TestCase):
+    setUp=test_finality.FinalityFixture.setUp
+    notice=test_finality.FinalityFixture.notice
+    dual=test_finality.FinalityFixture.dual
+    row=test_finality.FinalityFixture.row
+    def actual_approval(self, **options):
+        return register(self.s,self.pid,self.f,self.old,self.new,**options)
+
+    def test_missing_decision_analysis_does_not_promote_when_added_later(self):
+        text=self.notice()
+        proof=self.dual(text)
+        held=self.s.ingest(self.pid,self.f,proof)
+        self.assertEqual(held["reason"],"independent_approval_required")
+        # Registering a pre-existing record does not alter the admitted lane.
+        self.actual_approval()
+        job=self.s._claim()
+        with patch("semantic_review.classify",return_value=("ALLOW",0)), patch.object(self.s,"app_ready",return_value=True):
+            self.s._run(job)
+        result=self.s.review_queue(self.pid)["items"][0]
+        self.assertEqual(result["input_kind"],"analysis")
+        self.assertEqual(result["candidate"]["proposed"],self.new)
+        self.assertEqual(result["evidence"],text.splitlines()[1])
+        self.assertEqual(self.s.detail(self.pid)["changes"],[])
+        self.s.resolve_review(self.pid,job["id"],"recorded","checked")
+        self.assertEqual(self.s.detail(self.pid)["changes"],[])
+
+        other=self.s.ingest(self.pid,self.f,proof)
+        self.assertNotEqual(other["run"],held["run"])
+        job=self.s._claim()
+        with patch("semantic_review.classify",return_value=("ALLOW",0)) as model:
+            self.s._run(job)
+            model.assert_called_once()
+        self.assertEqual(self.row(other["run"])["state"],"committed")
+        with self.s.db() as db:
+            self.assertEqual(db.execute("SELECT consumed_run FROM approval_evidence").fetchone()[0],other["run"])
+
+    def test_expiry_under_transaction_and_wrong_decision_artifact(self):
+        r=self.actual_approval(now=self.now,lifetime=2)
+        run=self.s.ingest(self.pid,self.f,self.dual(self.notice()))
+        job=self.s._claim()
+        with patch("time.time",return_value=self.now+3):
+            self.s._finish(job,"ALLOW",old=self.old,new=self.new,line=2,expires=self.now+200)
+        self.assertEqual(self.row(run["run"])["reason"],"independent_approval_missing_at_commit")
+        self.assertEqual(self.s.detail(self.pid)["changes"],[])
+        with self.s.db() as db:
+            evidence=db.execute("SELECT document FROM approval_evidence WHERE id=?",(r["id"],)).fetchone()[0]
+        artifact=json.loads(evidence)
+        artifact.update(reference="minutes/new",status="draft",expires_at=self.now+200)
+        with self.assertRaises(ValueError):
+            self.s.register_approval(self.pid,self.f,reference=artifact["reference"],document=json.dumps(artifact).encode(),
+                old=self.old,new=self.new,revision=1,effective_at=artifact["effective_at"],expires_at=artifact["expires_at"])
+
+    def test_conflicting_exact_records_and_revocation_stop_write(self):
+        a=self.actual_approval(reference="minutes/resolution-17")
+        b=self.actual_approval(reference="minutes/resolution-18")
+        held=self.s.ingest(self.pid,self.f,self.dual(self.notice()))
+        self.assertEqual(held["reason"],"independent_approval_ambiguous")
+        self.s.revoke_approval(self.pid,b["id"])
+        good=self.s.ingest(self.pid,self.f,self.dual(self.notice()+"\nOffice records are posted."))
+        job=self.s._claim()
+        self.assertEqual(job["id"],good["run"])
+        self.s.revoke_approval(self.pid,a["id"])
+        self.s._finish(job,"ALLOW",old=self.old,new=self.new,line=2,expires=self.now+200)
+        self.assertEqual(self.row(job["id"])["state"],"cancelled")
+        self.assertEqual(self.s.detail(self.pid)["changes"],[])

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import finality
 from console_core import Store
+from approval_fixture import register
 
 BIN=os.getenv("REVISION_BINARY")
 MODEL=os.getenv("REVISION_MODEL")
@@ -49,8 +50,10 @@ class FinalityFixture(unittest.TestCase):
     def test_legacy_signature_is_held_and_exact_body_can_receive_finality(self):
         body=self.notice()
         old=self.s.publish(self.pid,self.f,body)
-        self.assertEqual((old["state"],old["reason"]),("held","finality_attestation_required"))
-        self.assertEqual(self.row(old["run"])["evidence"],None)
+        self.assertEqual((old["state"],old["reason"]),("queued","finality_attestation_required"))
+        self.s._run(self.s._claim())
+        self.assertEqual(self.row(old["run"])["state"],"held")
+        register(self.s,self.pid,self.f,self.old,self.new)
         queued=self.s.ingest(self.pid,self.f,self.dual(body))
         self.assertEqual((queued["state"],queued["sha256"]),("queued",old["sha256"]))
         self.assertNotEqual(queued["run"],old["run"])
@@ -66,18 +69,22 @@ class FinalityFixture(unittest.TestCase):
             ({"effective_at":self.now-20,"expires_at":self.now-2},"finality_attestation_expired"),
             ({"operative":False},"finality_marked_nonoperative"),
         ):
-            r=self.s.ingest(self.pid,self.f,self.dual(body,**extra))
-            self.assertEqual((r["state"],r["reason"]),("held",expected))
+            r=self.s.ingest(self.pid,self.f,self.dual(body+f"\nSynthetic {expected}: {len(self.s.detail(self.pid)['pending'])}.",**extra))
+            self.assertEqual((r["state"],r["reason"]),("queued",expected))
+            self.s._run(self.s._claim())
+            self.assertEqual(self.row(r["run"])["state"],"held")
         # The receipt has a valid second signature, but its new date disagrees
         # with the source line. The independent parser must hold it.
+        register(self.s,self.pid,self.f,self.old,self.early)
         r=self.s.ingest(self.pid,self.f,self.dual(body,new=self.early))
         self.s._run(self.s._claim())
         self.assertEqual(self.row(r["run"])["reason"],"finality_date_mismatch")
-        self.assertFalse(any(e["step"]=="model_started" for e in self.s.detail(self.pid)["events"]))
+        self.assertFalse(self.s.detail(self.pid)["changes"])
 
     def test_credential_is_separate_revoke_cancels_and_retired_key_cannot_return(self):
         self.assertRaises(ValueError,self.s.enroll_finality,self.pid,self.s._key(self.pid))
         body=self.notice()
+        register(self.s,self.pid,self.f,self.old,self.new)
         blob=self.dual(body)
         row=self.s.ingest(self.pid,self.f,blob)
         claimed=self.s._claim()
@@ -91,6 +98,7 @@ class FinalityFixture(unittest.TestCase):
 
     def test_finality_expiry_rechecked_under_transaction(self):
         body=self.notice()
+        register(self.s,self.pid,self.f,self.old,self.new)
         r=self.s.ingest(self.pid,self.f,self.dual(body,expires_at=self.now+2))
         j=self.s._claim()
         # Model said ALLOW while the attestation was effective; it expires
@@ -103,6 +111,7 @@ class FinalityFixture(unittest.TestCase):
     @unittest.skipUnless(BIN and MODEL,"pinned runtime unavailable")
     def test_actual_model_and_strict_advance_use_one_time_grant(self):
         self.s.set_advancement(self.pid,self.f,True,200)
+        register(self.s,self.pid,self.f,self.old,self.early)
         with self.s.db() as db:
             nonce=self.s._select_field(db,self.pid,self.f)["advance_nonce"]
         body=self.notice(self.early,"The committee officially approved and published this final change to move the schedule earlier.")

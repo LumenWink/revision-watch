@@ -2,6 +2,7 @@
 
 import argparse
 import advancement
+import approval
 import finality
 from contextlib import contextmanager
 import ctypes
@@ -117,6 +118,7 @@ class Store:
                   run TEXT, step TEXT NOT NULL, stamp INTEGER NOT NULL, details TEXT NOT NULL);
                 """)
                 review_queue.install(db)
+                db.executescript(approval.SCHEMA)
                 advancement.install(db)
                 db.executescript(watch_service.SCHEMA)
         if start_worker:
@@ -327,6 +329,36 @@ class Store:
         header,_ = finality.split(envelope)
         return finality.verify(self._finality_key(db,p["id"]),header,body,
                                p["id"],f["id"],f["current"],f["revision"],now=now)
+
+    def register_approval(self, project, field, *, reference, document, old, new,
+                          revision, effective_at, expires_at):
+        with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
+            p=self._project_row(db,project)
+            f=self._select_field(db,project,field)
+            if p["mode"]!="strict" or p["paused"]:
+                raise RuntimeError("Only an unpaused strict project accepts independent approval records.")
+            ident,digest=approval.ingest(db,p,f,reference=reference,document=document,old=old,new=new,
+                                         revision=revision,effective_at=effective_at,expires_at=expires_at)
+            self._event(db,project,"independent_approval_registered",field_id=field,
+                        approval_id=ident, approval_reference=reference, approval_sha256=digest,
+                        baseline_revision=revision)
+            return {"id":ident,"sha256":digest,"reference":reference}
+
+    def revoke_approval(self, project, approval_id):
+        with self.db() as db, self.write(db):
+            self._project_row(db,project)
+            row=db.execute("SELECT field FROM approval_evidence WHERE project=? AND id=?",
+                           (project,identifier(approval_id))).fetchone()
+            if row is None:
+                raise KeyError("Approval not found in this project.")
+            if db.execute("UPDATE approval_evidence SET revoked=? WHERE id=? AND revoked IS NULL",
+                          (int(time.time()),approval_id)).rowcount:
+                # Stop processing the scope; a revoked or stale record must
+                # not survive as authority in an already running job.
+                self._quarantine(db,project,"independent_approval_revoked",row["field"])
+                self._event(db,project,"independent_approval_revoked",
+                            field_id=row["field"],approval_id=approval_id)
 
     def create(self, spec):
         with self.db() as db, self.write(db):
@@ -583,27 +615,38 @@ class Store:
                 reason = "publisher_marked_not_issued"
             elif text is not None and not (p["enabled"] and f["enabled"]):
                 reason = "authorization_disabled"
-            elif reason=="publisher_mac_verified" and p["mode"]=="strict" and text is not None:
-                _, finality_reason = self._check_finality(db,p,f,envelope,body)
-                if finality_reason!="finality_verified":
+            approval_id=None
+            if reason=="publisher_mac_verified" and p["mode"]=="strict" and text is not None:
+                claim, finality_reason = self._check_finality(db,p,f,envelope,body)
+                if claim is None:
                     reason=finality_reason
+                else:
+                    approval_id,approval_reason=approval.match(
+                        db,p,f,claim["old"],claim["new"],sha256(body).hexdigest(),now=time.time())
+                    if approval_id is None:
+                        reason=approval_reason
             digest = sha256(body if body is not None else envelope).hexdigest()
             authorized_candidate = reason == "publisher_mac_verified" and text is not None
-            if authorized_candidate:
+            readonly = (p["mode"]=="strict" and text is not None and
+                        (reason.startswith("finality_") or reason.startswith("independent_approval_")))
+            kind = "verified" if authorized_candidate else ("analysis" if readonly else "held_envelope")
+            if authorized_candidate or readonly:
                 previous = db.execute("SELECT id,state FROM jobs WHERE project=? AND field=? AND digest=? "
-                                      "AND submit_kind='verified'", (project, f["id"], digest)).fetchone()
+                                      "AND submit_kind=?", (project, f["id"], digest,kind)).fetchone()
                 if previous:
                     self._event(db, project, "duplicate_ignored", previous["id"], field_id=f["id"])
                     return {"id": previous["id"], "run": previous["id"], "state": previous["state"],
                             "reason": "duplicate_ignored", "sha256":digest}
             self._capacity(db, project)
             jid = uuid.uuid4().hex
-            state = "queued" if authorized_candidate else "held"
+            state = "queued" if authorized_candidate or readonly else "held"
             db.execute("INSERT INTO jobs(id,project,field,state,reason,submit_kind,envelope,digest,raw_text,epoch,created) "
                        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                        (jid, project, f["id"], state, reason,
-                       "verified" if authorized_candidate else "held_envelope",
-                       envelope if authorized_candidate else None, digest, text, p["epoch"], time.time_ns()))
+                       kind,
+                       envelope if authorized_candidate or readonly else None, digest,text,p["epoch"],time.time_ns()))
+            if approval_id is not None:
+                db.execute("INSERT INTO approval_admissions VALUES(?,?)",(jid,approval_id))
             self._event(db, project, state if state == "queued" else "hold", jid, reason=reason,
                         actor=actor, sha256=digest, field_id=f["id"], purpose=notice.purpose,
                         bound_to_current_advance=advance_nonce is not None)
@@ -736,7 +779,8 @@ class Store:
             return "finality_advance_mismatch"
         return None
 
-    def _finish(self, j, reason, *, old=None, new=None, line=None, expires=None, advance_proof=None):
+    def _finish(self, j, reason, *, old=None, new=None, line=None, expires=None, advance_proof=None,
+                candidate=None):
         with self.db() as db, self.write(db):
             p = self._project_row(db, j["project"])
             f = self._select_field(db, p["id"], j["field"])
@@ -746,12 +790,19 @@ class Store:
             checked_at = time.time()
             if not self._can_write(observed, p, f):
                 state, reason = "cancelled", observed["reason"] or "permission_changed_before_write"
+            elif new is not None and observed["submit_kind"]!="verified":
+                reason = "read_only_candidate_never_writes"
             elif new is not None and (expires is None or checked_at >= expires):
                 reason = "authenticated_notice_expired_before_commit"
             elif new is not None and p["mode"]=="strict" and (
                 finality_failure := self._finality_commit_failure(db,p,f,observed,old,new,checked_at)
             ):
                 reason=finality_failure
+            elif new is not None and p["mode"]=="strict" and (
+                not (approval_id := approval.admitted(db,j["id"])) or
+                approval.match(db,p,f,old,new,observed["digest"],now=checked_at)[0] != approval_id
+            ):
+                reason="independent_approval_missing_at_commit"
             elif new is not None and old == f["current"]:
                 advancing = advancement.is_advance(old, new)
                 if advancing and (advance_proof is None or advancement.current(f, now=checked_at) != advance_proof):
@@ -760,6 +811,8 @@ class Store:
                     reason = "advance_outside_authorized_window"
                 else:
                     revision = f["revision"] + 1
+                    if p["mode"]=="strict":
+                        db.execute("UPDATE approval_evidence SET consumed_run=? WHERE id=?",(j["id"],approval_id))
                     db.execute("UPDATE fields SET current=?,revision=? WHERE id=?", (new, revision, f["id"]))
                     if f["advance_nonce"] is not None:
                         # A changed baseline exhausts the one-revision grant.
@@ -771,6 +824,9 @@ class Store:
                     )
             elif new is not None:
                 reason = "baseline_changed_during_run"
+            if candidate is not None and state=="held":
+                db.execute("INSERT INTO review_candidates VALUES(?,?,?,?,?)",
+                           (j["id"],candidate["old"],candidate["proposed"],line,candidate["model_verdict"]))
             db.execute("UPDATE jobs SET state=?,reason=?,evidence_line=?,previous=?,updated=?,revision=?,"
                        "worker_pid=NULL,envelope=NULL WHERE id=?",
                        (state, reason, line, old, new if state == "committed" else None, revision, j["id"]))
@@ -789,11 +845,18 @@ class Store:
         if verified.body is None or verified.purpose != ISSUED_REVISION:
             return self._finish(j, verified.reason)
         raw = verified.body.decode("utf-8")
+        readonly_reason = j["reason"] if j["submit_kind"]=="analysis" else None
         if p["mode"]=="strict":
             with self.db() as db:
                 claimed, finality_reason=self._check_finality(db,p,f,j["envelope"],verified.body)
-            if claimed is None:
-                return self._finish(j,finality_reason)
+                if claimed is None:
+                    readonly_reason=readonly_reason or finality_reason
+                elif j["submit_kind"]=="verified":
+                    current_approval, approval_reason=approval.match(
+                        db,p,f,claimed["old"],claimed["new"],j["digest"],now=time.time())
+                    if current_approval is None or current_approval!=approval.admitted(db,j["id"]):
+                        readonly_reason=(approval_reason if current_approval is None else
+                                         "independent_approval_not_admitted")
         else:
             claimed=None
         if sha256(verified.body).hexdigest() != j["digest"]:
@@ -836,17 +899,22 @@ class Store:
         advancing = line.new < line.old
         if claimed is not None:
             if (claimed["old"],claimed["new"]) != (line.old.isoformat(),line.new.isoformat()):
-                return self._finish(j,"finality_date_mismatch",line=line.line)
+                readonly_reason=readonly_reason or "finality_date_mismatch"
             if claimed["advance_nonce"] != (advance_proof if advancing else None):
-                return self._finish(j,"finality_advance_mismatch",line=line.line)
-            self._event_run(j,"finality_verified", baseline_revision=claimed["revision"],
-                            attestation_sha256=finality.attestation_digest(j["envelope"]),
-                            effective_at=claimed["effective_at"], expires_at=claimed["expires_at"])
+                readonly_reason=readonly_reason or "finality_advance_mismatch"
+            if readonly_reason is None:
+                self._event_run(j,"finality_verified", baseline_revision=claimed["revision"],
+                                attestation_sha256=finality.attestation_digest(j["envelope"]),
+                                effective_at=claimed["effective_at"], expires_at=claimed["expires_at"])
         if advancing:
             if advance_proof is None or advance_proof != advancement.current(f):
-                return self._finish(j, "advance_requires_fresh_authorization", line=line.line)
+                readonly_reason = readonly_reason or "advance_requires_fresh_authorization"
             if not advancement.within_bounds(line.old.isoformat(), line.new.isoformat(), now=time.time()):
                 return self._finish(j, "advance_outside_authorized_window", line=line.line)
+        if readonly_reason and not self.app_ready():
+            return self._finish(j,readonly_reason,line=line.line,
+                                candidate={"old":line.old.isoformat(),"proposed":line.new.isoformat(),
+                                           "model_verdict":"model_unavailable"})
         reference = semantic_review.source_reference(raw, line.line)
         prompt, version, model_input = semantic_review.select_input(raw, normalized, f["field"],
                                                                     advancing=advancing)
@@ -859,6 +927,10 @@ class Store:
                         **reference,
                         verified_worker_exit=verdict in ("cancelled_worker_exited",
                                                         "cancelled_after_natural_exit"))
+        if readonly_reason:
+            return self._finish(j,readonly_reason,line=line.line,
+                                candidate={"old":line.old.isoformat(),"proposed":line.new.isoformat(),
+                                           "model_verdict":verdict})
         if verdict != "ALLOW":
             return self._finish(j, verdict, line=line.line)
         return self._finish(j, verdict, old=f["current"], new=line.new.isoformat(), line=line.line,
@@ -945,6 +1017,17 @@ def main():
     binding = commands.add_parser("advance-binding")
     binding.add_argument("project")
     binding.add_argument("field")
+    register = commands.add_parser("record-approval")
+    register.add_argument("project")
+    register.add_argument("field")
+    register.add_argument("approval_file")
+    for key in ("reference","old","new"):
+        register.add_argument("--"+key,required=True)
+    for key in ("revision","effective-at","expires-at"):
+        register.add_argument("--"+key,type=int,required=True)
+    remove=commands.add_parser("revoke-approval")
+    remove.add_argument("project")
+    remove.add_argument("approval_id")
     parse = parser.parse_args()
     try:
         if parse.command == "worker":
@@ -952,6 +1035,16 @@ def main():
             if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parse.parent_pid:
                 return 125
             Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop()
+        elif parse.command in ("record-approval","revoke-approval"):
+            store=Store(parse.root)
+            if parse.command=="record-approval":
+                print(json.dumps(store.register_approval(parse.project,parse.field,
+                       reference=parse.reference,document=finality.read_private_file(parse.approval_file,approval.MAX_DOCUMENT),
+                       old=parse.old,new=parse.new,revision=parse.revision,effective_at=parse.effective_at,
+                       expires_at=parse.expires_at)))
+            else:
+                store.revoke_approval(parse.project,parse.approval_id)
+                print("Independent approval revoked.")
         elif parse.command in ("enroll-finality","revoke-finality","advance-binding"):
             store=Store(parse.root)
             if parse.command=="enroll-finality":

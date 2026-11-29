@@ -11,6 +11,10 @@ const stopHint="Old queued notices are not replayed. Clear the stop, then re-ena
 const reasons={
   source_authentication_required:["No publisher signature","Find the official source, then import a fresh notice signed by the enrolled publisher. Pasting text cannot authorize a change."],
   nonoperative_notice_context:["Not an operative notice","Wait for the actual published decision. A signed draft or rehearsal cannot change the deadline."],
+  finality_attestation_required:["Source verified, but independent claims are missing","The notice can be analyzed for review. It cannot change the calendar."],
+  independent_approval_required:["Independent adopted decision required","This candidate does not have a separate, already-effective decision record. Review cannot authorize it."],
+  independent_approval_missing_at_commit:["Approval not available at commit","Nothing changed. Check that an exact adopted decision is still active."],
+  independent_approval_ambiguous:["Multiple matching approval records","Nothing changed. Resolve the conflicting decision records before any new intake."],
   ambiguous_date_pair:["More than one possible date pair","Ask the publisher for one signed revision with just two dates on the scoped line."],
   semantic_context_too_large:["Notice too long for full local review","Request a shorter signed notice. The model was not run on a truncated version."],
   conflicting_revisions:["Conflicting dates in one notice","Ask the publisher to issue a single confirmed old and new date."],
@@ -426,6 +430,8 @@ function renderReview(data){
     trace.append(el("summary","View evidence and trace"));
     if(x.evidence)trace.append(el("blockquote",x.evidence+(x.evidence_truncated?" …":"")));
     trace.append(el("p","SHA-256: "+x.sha256,"mono"),el("p","Trace: "+x.run,"mono"));
+    if(x.candidate)trace.append(el("p","Read-only candidate: "+fmt(x.candidate.old)+" → "+fmt(x.candidate.proposed)),
+                                el("p","Model assessment: "+human(x.candidate.model_verdict)+" · does not authorize a write."));
     if(x.note)trace.append(el("p","Review note: "+x.note));
     if(x.supplemental_evidence)trace.append(el("p","Supplemental evidence: "+x.supplemental_evidence));
     if(x.closed_at)trace.append(el("p","Archived: "+x.closed_at));

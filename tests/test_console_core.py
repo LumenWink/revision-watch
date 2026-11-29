@@ -10,6 +10,7 @@ import time
 import unittest
 
 from console_core import Store
+from approval_fixture import register
 from finality import wrap
 from policy import timestamp
 from source_trust import ISSUED_REVISION, seal
@@ -167,6 +168,7 @@ class ConsoleModelTests(unittest.TestCase):
         self.store.enroll_finality(p["id"],key)
         self.store.permissions(p["id"],True)
         def signed(field, raw, old, new):
+            register(self.store,p["id"],field,old,new)
             now=int(time.time())
             statement=dict(project=p["id"],field=field,body_sha256=sha256(raw.encode()).hexdigest(),
                            old=timestamp(old).isoformat(),new=timestamp(new).isoformat(),revision=1,

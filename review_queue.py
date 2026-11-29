@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 import time
+import approval
 
 OUTCOMES = ("dismissed", "recorded")
 TERMINAL = ("held", "quarantined", "cancelled")
@@ -96,6 +97,7 @@ def select(db, project, *, status="active", query="", offset=0, limit=25, active
             "field": row["field_name"], "input_kind": row["submit_kind"],
             "line": line, "evidence": excerpt[:600] if excerpt else None,
             "evidence_truncated": len(excerpt) > 600,
+            "candidate": approval.candidate(db,row["id"]),
             "created_at": _utc(row["created"]), "review_status": row["outcome"] or "active",
             "closed_at": _utc(row["closed_ns"]), "note": row["note"],
             "supplemental_evidence": row["supplemental_evidence"],

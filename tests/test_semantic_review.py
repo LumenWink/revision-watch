@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from console_core import Store
+from approval_fixture import register
 from finality import wrap
 from semantic_review import classify, source_reference
 
@@ -41,6 +42,7 @@ class SemanticBoundary(unittest.TestCase):
                                 "field":"submission deadline", "baseline":OLD}]})
         self.finality_key=secrets.token_bytes(32)
         store.enroll_finality(project["id"],self.finality_key)
+        register(store,project["id"],project["fields"][0]["id"],OLD,NEW)
         store.permissions(project["id"], True)
         return store, project["id"], project["fields"][0]["id"]
 

@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from console_core import Store
+from approval_fixture import register
 from finality import wrap
 from policy import MOVE, timestamp
 
@@ -51,6 +52,14 @@ class _AdvancementFixture(unittest.TestCase):
         old,new=(tuple(timestamp(v).isoformat() for v in pair.groups())
                  if pair else (f["current"], self.later))
         now=int(time.time())
+        with self.store.db() as db:
+            approvals=db.execute("SELECT id,new FROM approval_evidence WHERE field=? AND old=? AND expires>? AND revoked IS NULL",
+                                 (field,old,now)).fetchall()
+        for existing in approvals:
+            if existing["new"]!=new:
+                self.store.revoke_approval(project,existing["id"])
+        if not any(existing["new"]==new for existing in approvals):
+            register(self.store,project,field,old,new,now=now,reference=f"minutes/{field}/{new.replace('+','-')}/{sha256(body.encode()).hexdigest()[:10]}")
         return wrap(self.finality_key,dict(
             project=project,field=field,body_sha256=sha256(body.encode()).hexdigest(),old=old,new=new,
             revision=f["revision"],operative=True,effective_at=now-1,expires_at=now+300,
@@ -143,7 +152,8 @@ class RealAdvancementTests(_AdvancementFixture):
         default = self._publish(self.p,self.a,self.notice(suffix="First earlier notice."))
         row,d=self.settle(default["run"],"held")
         self.assertEqual(row["reason"],"advance_requires_fresh_authorization")
-        self.assertFalse(any(e["step"]=="model_started" and e["run"]==row["run"] for e in d["events"]))
+        self.assertFalse(d["changes"])
+        self.assertEqual(self.store.review_queue(self.p)["items"][0]["candidate"]["proposed"],self.early)
         stale = self._signed(self.p,self.a,self.notice(suffix="Envelope signed before opt-in."))
         self.store.set_advancement(self.p,self.a,True,300)
         row,_=self.settle(self.store.ingest(self.p,self.a,stale)["run"],"held")
