@@ -3,6 +3,7 @@
 import argparse
 import advancement
 import approval
+import decision_feed
 import finality
 from contextlib import contextmanager
 import ctypes
@@ -121,6 +122,7 @@ class Store:
                 db.executescript(approval.SCHEMA)
                 advancement.install(db)
                 db.executescript(watch_service.SCHEMA)
+                db.executescript(decision_feed.SCHEMA)
         if start_worker:
             self.start_worker()
 
@@ -502,6 +504,7 @@ class Store:
             return self._public(db, p)
 
     def _quarantine(self, db, project, reason, field=None):
+        decision_feed.quarantine(db,project,reason,field)
         query = "SELECT id,state FROM jobs WHERE project=? AND state IN ('queued','processing')"
         args = [project]
         if field:
@@ -1008,12 +1011,15 @@ class Store:
     def worker_loop(self):
         with one_supervisor(self.root):
             watch_service.recover_interrupted(self)
+            decision_feed.recover(self)
             last_sweep = 0.0
             while True:
                 if time.monotonic() - last_sweep > 1:
                     self._reap_interrupted()
                     watch_service.recover_interrupted(self)
                     last_sweep = time.monotonic()
+                if decision_feed.tick(self):
+                    continue
                 if self.app_ready():
                     job = self._claim()
                     if job is not None:
@@ -1088,6 +1094,15 @@ def main():
     export=commands.add_parser("export-approval")
     export.add_argument("project")
     export.add_argument("approval_id")
+    authority = commands.add_parser("structured-enroll")
+    authority.add_argument("project")
+    authority.add_argument("field")
+    authority.add_argument("keyfile")
+    snapshot = commands.add_parser("structured-ingest")
+    snapshot.add_argument("packet")
+    observe = commands.add_parser("structured-status")
+    observe.add_argument("project")
+    observe.add_argument("field")
     parse = parser.parse_args()
     try:
         if parse.command == "worker":
@@ -1095,6 +1110,21 @@ def main():
             if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parse.parent_pid:
                 return 125
             Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop()
+        elif parse.command=="structured-enroll":
+            decision_feed.enroll(Store(parse.root),parse.project,parse.field,
+                                 finality.read_private_file(parse.keyfile,32,secret=True))
+            print("Controlled authority enrolled for a synthetic field only.")
+        elif parse.command=="structured-ingest":
+            print(json.dumps(decision_feed.ingest(
+                Store(parse.root),finality.read_private_file(parse.packet,decision_feed.LIMIT))))
+        elif parse.command=="structured-status":
+            store=Store(parse.root)
+            with store.db() as db:
+                p=store._project_row(db,parse.project)
+                f=store._select_field(db,p["id"],parse.field)
+                rows=db.execute("SELECT seq,digest,decision,version,status,state,reason,run FROM decision_snapshots "
+                                "WHERE project=? AND field=? ORDER BY seq DESC LIMIT 50",(p["id"],f["id"]))
+                print(json.dumps([dict(row) for row in rows]))
         elif parse.command=="export-approval":
             sys.stdout.buffer.write(Store(parse.root).export_approval(parse.project,parse.approval_id))
         elif parse.command=="archive-approvals":
