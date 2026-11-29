@@ -84,3 +84,10 @@ form label:not(.check){display:grid;gap:4px;font-size:.8rem;font-weight:650;marg
 .brief-summary{margin:1rem 0}
 .brief-summary ul{padding-inline-start:1.5rem}
 .brief-summary li{margin:.35rem 0;overflow-wrap:anywhere}
+
+.library-filter{grid-template-columns:minmax(0,1fr) minmax(7rem,.4fr) auto}
+.library-actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:460px){.library-filter{grid-template-columns:1fr 1fr}.library-filter label:first-child{grid-column:1/-1}}
+#library-items .row-sub,#library-detail-content .mono{overflow-wrap:anywhere}
+.library-original{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto;padding:.8rem;border:1px solid var(--line);border-radius:8px;font-size:.82rem}
+#library-import-dialog .hint,#library-detail-content>.hint{margin:.65rem 0}

@@ -73,7 +73,7 @@ async function api(path,method="GET",body={}) {
   if(method!=="GET"){
     options.headers={"Content-Type":"application/json","X-Revision-CSRF":v.csrf||""};
     options.body=JSON.stringify(body);
-  }else if(path.startsWith("/research-brief")||/^\/projects\/[^/]+\/(?:approvals?(?:-match)?|research)(?:\?|$)/.test(path)){
+  }else if(path.startsWith("/research-brief")||/^\/projects\/[^/]+\/(?:approvals?(?:-match)?|research|library(?:-item|-export)?)(?:\?|$)/.test(path)){
     options.headers={"X-Revision-CSRF":v.csrf||""};
   }
   let response;
@@ -99,7 +99,7 @@ function changed(key,value,render) {
   const stamp=JSON.stringify(value);
   if(v.keys[key]!==stamp){v.keys[key]=stamp;render();}
 }
-function pick(id) {v.epoch++;v.id=id;v.agendaMode=false;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;panelPage.approvals=1;researchBefore="";$("research-filter").reset();$("research-filter").elements.status.disabled=false;approvalQuery="";$("approval-filter").reset();setSection("overview");say("");render();void refresh();}
+function pick(id) {v.epoch++;v.id=id;v.agendaMode=false;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;panelPage.approvals=1;libraryOffset=0;libraryQuery="";$("library-filter").reset();researchBefore="";$("research-filter").reset();$("research-filter").elements.status.disabled=false;approvalQuery="";$("approval-filter").reset();setSection("overview");say("");render();void refresh();}
 function render() {
   changed("projects",[v.id,v.projects.map(p=>[p.id,p.name,p.paused])],()=>{
     $("projects").replaceChildren(...v.projects.map(p=>{
@@ -451,11 +451,12 @@ function renderReview(data){
 }
 async function loadPanels(){
   const id=v.id, tab=v.section;
-  if(!id||!["review","sources","approvals","research"].includes(tab)||document.hidden)return;
+  if(!id||!["review","sources","approvals","research","library"].includes(tab)||document.hidden)return;
   if(v.agendaMode)return;
   const seq=++panelSeq;
   if(tab==="approvals")return loadApprovals(id,seq);
   if(tab==="research")return loadResearch(id,seq);
+  if(tab==="library")return loadLibrary(id,seq);
   const q=tab==="review"?new URLSearchParams({status:$("review-filter").elements.status.value,
     query:$("review-filter").elements.query.value,offset:panelPage.review,limit:25}):
     new URLSearchParams({offset:panelPage.sources});
@@ -473,6 +474,196 @@ async function loadPanels(){
       tab==="review"?$("review-meta").textContent=e.message:say(e.message,true,"watch-error");
   }
 }
+const libraryLimits={files:10,bytes:8000};
+let libraryOffset=0,libraryQuery="",libraryNext=null,libraryDetailState=null,libraryDetailSeq=0,libraryImportState=null;
+const libraryOrigin=x=>({user:"My own notes",public:"Copied from public material",unknown:"Unknown or unattributed"})[x]||"Unspecified";
+const libraryPath=(id,route)=>"/projects/"+id+"/"+route;
+const libraryStatus=x=>({queued:"Waiting for analysis",processing:"Analyzing",analyzed:"Analyzed",ready:"Research ready",held:"Held for review",quarantined:"Held after stop",checked:"Checked by operator",archived:"Archived",pending:"Waiting for analysis"})[x]||human(x||"Stored");
+async function loadLibrary(pid,seq){
+  const q=new URLSearchParams({query:libraryQuery,offset:libraryOffset,kind:$("library-filter").elements.kind.value});
+  try{
+    const out=await api(libraryPath(pid,"library")+"?"+q);
+    if(v.id!==pid||v.section!=="library"||seq!==panelSeq)return;
+    const entries=out.items||[];
+    const p=project();
+    $("library-import-open").disabled=Boolean(v.console.paused||p?.paused||!p?.enabled||p?.mode!=="strict"||p?.review_only===false);
+    if(!entries.length&&libraryOffset>0){libraryOffset=0;void loadPanels();return;}
+    libraryNext=out.offset+out.limit<out.total?out.offset+out.limit:null;
+    $("library-newest").disabled=libraryOffset===0;
+    $("library-older").disabled=libraryNext===null;
+    const meta=out.total?((out.offset+1)+"–"+(out.offset+entries.length)+" of "+out.total+" notes"):"No matching notes.";
+    if($("library-meta").textContent!==meta)$("library-meta").textContent=meta;
+    changed("library-rows",entries,()=>list("library-items",entries.map(x=>{
+      const n=row(x.name,(x.kind||"txt").toUpperCase()+" · "+libraryOrigin(x.origin)+" · Revision "+x.revision+" · "+clock(x.created_ns),
+        button("View note",()=>openLibraryItem(pid,x.id)));
+      n.firstElementChild.append(badge(libraryStatus(x.state),"neutral"),el("p","SHA-256: "+x.sha256,"mono row-sub"));
+      if(x.review_status&&x.review_status!=="open")n.firstElementChild.append(badge(libraryStatus(x.review_status),"neutral"));
+      return n;
+    }),"Import .txt, .md, or pasted text to start this project’s research history."));
+  }catch(e){
+    if(v.id===pid&&v.section==="library"&&seq===panelSeq){
+      $("library-meta").textContent=e.message;
+      $("library-older").disabled=true;
+      delete v.keys["library-rows"];
+      list("library-items",[],"Research notes could not be loaded.");
+    }
+  }
+}
+$("library-filter").addEventListener("submit",e=>{e.preventDefault();libraryQuery=e.currentTarget.elements.query.value;libraryOffset=0;void loadPanels();});
+$("library-filter").elements.kind.addEventListener("change",()=>{libraryOffset=0;void loadPanels();});
+$("library-newest").addEventListener("click",()=>{libraryOffset=0;void loadPanels();});
+$("library-older").addEventListener("click",()=>{if(libraryNext!==null){libraryOffset=libraryNext;void loadPanels();}});
+const libraryForm=$("library-import-form"), libraryInputs=libraryForm.elements;
+$("library-upload-limits").textContent="Up to "+libraryLimits.files+" files, "+libraryLimits.bytes+" UTF-8 bytes per note. Only the selected filenames and contents are sent to the local service.";
+function setLibraryMethod(){
+  const file=libraryInputs.method.value==="files";
+  $("library-files-block").hidden=!file;$("library-paste-block").hidden=file;
+  libraryInputs.files.disabled=!file;libraryInputs.name.disabled=file;libraryInputs.text.disabled=file;
+}
+libraryInputs.method.addEventListener("change",setLibraryMethod);
+$("library-import-open").addEventListener("click",()=>{
+  if(!v.id)return;
+  libraryImportState={id:v.id,sequence:0};
+  libraryForm.reset();setLibraryMethod();
+  $("library-project-scope").textContent="Project: "+(project()?.name||v.id)+". Saved only on this computer; cannot be promoted to a signed notice through this library.";
+  say("",false,"library-import-status");
+  $("library-import-dialog").showModal();
+});
+function validateLibraryText(text){
+  if(!text.trim())throw Error("A note cannot be empty.");
+  if(new TextEncoder().encode(text).byteLength>libraryLimits.bytes)throw Error("Each note must be at most "+libraryLimits.bytes+" UTF-8 bytes.");
+  return text;
+}
+libraryForm.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const selection=libraryImportState;
+  if(!selection||selection.id!==v.id||$("library-import-submit").disabled)return;
+  const pid=selection.id,origin=libraryInputs.source.value;
+  $("library-import-submit").disabled=true;
+  say("",false,"library-import-status");
+  try{
+    let items;
+    if(libraryInputs.method.value==="files"){
+      const chosen=Array.from(libraryInputs.files.files);
+      if(!chosen.length||chosen.length>libraryLimits.files)throw Error("Select between 1 and "+libraryLimits.files+" files.");
+      items=await Promise.all(chosen.map(async f=>{
+        const kind=/\.(txt|md)$/i.exec(f.name)?.[1]?.toLowerCase();
+        if(!kind||f.size>libraryLimits.bytes)throw Error("Use only .txt or .md files within the byte limit.");
+        let text;
+        try{text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer());}
+        catch(_){throw Error("Every file must contain valid UTF-8 text.");}
+        return {name:f.name,kind,text:validateLibraryText(text),origin};
+      }));
+    }else items=[{name:libraryInputs.name.value.trim(),kind:"txt",text:validateLibraryText(libraryInputs.text.value),origin}];
+    if(!$("library-import-dialog").open||libraryImportState!==selection||v.id!==pid)return;
+    const result=await api(libraryPath(pid,"library"),"POST",{items});
+    if(libraryImportState!==selection||v.id!==pid)return;
+    $("library-import-dialog").close();
+    libraryOffset=0;libraryQuery="";$("library-filter").reset();
+    const entries=Array.isArray(result.items)?result.items:[];
+    const duplicate=entries.filter(x=>x.duplicate).length;
+    const added=entries.length-duplicate;
+    say(added+" new unverified "+(added===1?"note":"notes")+" stored."+(duplicate?" "+duplicate+" unchanged (already stored).":""));
+    void loadPanels();
+  }catch(err){
+    if(libraryImportState===selection)say(err.message,true,"library-import-status");
+  }finally{$("library-import-submit").disabled=false;}
+});
+function renderLibraryItem(st,x){
+  const content=$("library-detail-content");
+  content.replaceChildren(el("h3",x.name),el("p","Unverified · "+libraryOrigin(x.origin)+" · Revision "+x.revision+" · "+clock(x.created_ns),"hint"));
+  if(x.reason)content.append(el("p","Research outcome: "+human(x.reason),"hint"));
+  const advisory=x.advisory==="ALLOW"?"Worth human review":x.advisory==="HOLD"?"Model did not flag it":x.advisory?human(x.advisory):"Not available";
+  approvalDetails(content,[["SHA-256",x.sha256,true],["Previous revision SHA-256",x.previous_sha256,true],["Status",libraryStatus(x.state)],
+      ["Operator review",x.review_status==="open"?"Open":libraryStatus(x.review_status)],
+      ["Intake channel",x.channel==="local_inbox"?"Explicitly enabled local inbox":"Browser import"],["Advisory assessment",advisory]]);
+  if(x.previous_id)content.append(button("Open previous revision",()=>openLibraryItem(st.pid,x.previous_id)));
+  if(x.delta?.new_observations?.length||x.delta?.no_longer_present?.length){
+    const diff=el("details",null,"receipt");diff.append(el("summary","Changes from earlier research"));
+    for(const [key,prefix] of [["new_observations","New"],["no_longer_present","No longer present"]])
+      for(const clue of x.delta[key]||[])if(Array.isArray(clue))diff.append(el("p",prefix+" · "+human(clue[0])+": "+clue[2]));
+    content.append(diff);
+  }
+  if(Array.isArray(x.conflicts)&&x.conflicts.length){
+    const conflicts=el("section");
+    conflicts.append(el("h3","Potential disagreements"),el("p","These are unverified statements. Check the sources before relying on them.","hint"));
+    for(const c of x.conflicts||[]){
+      conflicts.append(el("p",c.value+" vs "+c.other_value));
+      if(c.other_sha256)conflicts.append(el("p","Other notice SHA-256: "+c.other_sha256,"mono"));
+      if(c.other_id)conflicts.append(button("Open other source",()=>openLibraryItem(st.pid,c.other_id)));
+    }
+    content.append(conflicts);
+  }
+  if(Array.isArray(x.tasks)&&x.tasks.length){
+    const tasks=el("ul");
+    for(const task of x.tasks)if(typeof task==="string")tasks.append(el("li",task));
+    content.append(el("h3","What to check"),tasks);
+  }
+  const findings=Array.isArray(x.findings)?x.findings:[];
+  if(findings.length){
+    content.append(el("h3","Extracted clues (unverified)"));
+    for(const f of findings){
+      const detail=el("details",null,"receipt");detail.append(el("summary",[human(f.kind),f.value,"line "+f.line].filter(Boolean).join(" · ")));
+      if(f.quote)detail.append(el("blockquote",f.quote));
+      if(f.line_sha256)detail.append(el("p","Line SHA-256: "+f.line_sha256,"mono"));
+      content.append(detail);
+    }
+  }
+  content.append(el("h3","Original text"),el("pre",x.text||"","library-original"));
+  st.note=x.id;
+  $("library-export").disabled=false;
+  const disabled=v.console.paused||project()?.paused||!project()?.enabled||!["ready","quarantined"].includes(x.state);
+  $("library-mark-checked").disabled=disabled||["checked","archived"].includes(x.review_status);
+  $("library-archive").disabled=disabled||x.review_status==="archived";
+}
+async function openLibraryItem(pid,note){
+  const st={pid,note,seq:++libraryDetailSeq};
+  libraryDetailState=st;
+  const dlg=$("library-detail-dialog");
+  for(const name of ["library-export","library-mark-checked","library-archive"])$(name).disabled=true;
+  $("library-detail-content").replaceChildren();
+  $("library-detail-status").textContent="Loading local note…";
+  if(!dlg.open)dlg.showModal();
+  try{
+    const x=await api(libraryPath(pid,"library-item")+"?"+new URLSearchParams({id:note}));
+    if(libraryDetailState!==st||!dlg.open||v.id!==pid)return;
+    $("library-detail-status").textContent="Research only. Checking or archiving does not verify a publisher, approve a change, or edit a calendar.";
+    renderLibraryItem(st,x);
+  }catch(e){if(libraryDetailState===st&&dlg.open)$("library-detail-status").textContent=e.message;}
+}
+async function downloadLibrary(pid,note=null){
+  const route=libraryPath(pid,"library-export")+(note?"?"+new URLSearchParams({id:note}):"");
+  const r=await fetch("/api"+route,{mode:"same-origin",cache:"no-store",headers:{"X-Revision-CSRF":v.csrf||""},signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error("Could not download the stored research.");
+  if(v.id!==pid)return;
+  const blob=URL.createObjectURL(await r.blob()),link=el("a");
+  link.href=blob;link.download=note?"revision-watch-research-note.md":"revision-watch-research-library.md";document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(blob),1000);
+}
+$("library-export").addEventListener("click",async()=>{
+  const st=libraryDetailState;if(!st||st.pid!==v.id)return;
+  try{await downloadLibrary(st.pid,st.note);}
+  catch(e){if(libraryDetailState===st)$("library-detail-status").textContent=e.message;}
+});
+$("library-export-all").addEventListener("click",async()=>{
+  const pid=v.id;if(!pid)return;
+  try{await downloadLibrary(pid);}
+  catch(e){if(v.id===pid)say(e.message,true);}
+});
+async function markLibrary(status){
+  const st=libraryDetailState;if(!st||st.pid!==v.id)return;
+  const current=$("library-"+(status==="checked"?"mark-checked":"archive"));
+  current.disabled=true;
+  try{
+    await api(libraryPath(st.pid,"library-item"),"POST",{id:st.note,status});
+    if(libraryDetailState===st&&$("library-detail-dialog").open)await openLibraryItem(st.pid,st.note);
+    void loadPanels();
+  }catch(e){
+    if(libraryDetailState===st){$("library-detail-status").textContent=e.message;current.disabled=false;}
+  }
+}
+$("library-mark-checked").addEventListener("click",()=>void markLibrary("checked"));
+$("library-archive").addEventListener("click",()=>void markLibrary("archived"));
 let researchBefore="", researchNext=null;
 function researchEvidence(trace,description,digest,line,lineHash,excerpt,truncated){
   const details=el("details",null,"receipt");
@@ -557,6 +748,18 @@ function renderBrief(data){
     calendar.upcoming,x=>fmt(x.registered_at)+" · "+x.project+" / "+x.label+" / "+x.field);
   section("Unconfirmed research candidates",candidates.open_receipts+" open of "+candidates.candidate_receipts+" receipts · "+candidates.historical_disagreements+" historical disagreements.",
     candidates.upcoming_candidates,x=>fmt(x.proposed)+" proposed · "+x.project+" / "+x.label+" / "+x.field);
+  if(candidates.library){
+    const lib=candidates.library, section=el("section",null,"brief-summary");
+    section.append(el("h3","Unverified research library"),el("p",lib.ready+" analyzed of "+lib.documents+" notes · research only","hint"));
+    for(const x of (lib.recent||[])){
+      const record=el("details",null,"receipt");
+      record.append(el("summary",x.project_name+" / "+x.name+" · Revision "+x.revision+" · "+x.candidate_count+" clues"));
+      if(x.first_quote)record.append(el("blockquote",x.first_quote));
+      record.append(el("p","Notice SHA-256: "+x.sha256,"mono"));
+      section.append(record);
+    }
+    content.append(section);
+  }
   content.append(el("p","The JSON retains exact timestamps, labels, scope and trace IDs. Bounded lists may not include all records.","hint"));
 }
 $("research-brief-open").addEventListener("click",async()=>{
@@ -579,6 +782,16 @@ $("research-brief-export").addEventListener("click",async()=>{
     const blob=URL.createObjectURL(await r.blob()), link=el("a");
     link.href=blob;link.download="revision-watch-research-brief.json";document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(blob),1000);
+  }catch(e){$("research-brief-status").textContent=e.message;}
+});
+$("research-brief-markdown").addEventListener("click",async()=>{
+  try{
+    const r=await fetch("/api/research-brief?markdown=1",{mode:"same-origin",cache:"no-store",
+      headers:{"X-Revision-CSRF":v.csrf||""},signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw Error("Could not export the latest workspace brief.");
+    const url=URL.createObjectURL(await r.blob()),link=el("a");
+    link.href=url;link.download="revision-watch-research-brief.md";document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch(e){$("research-brief-status").textContent=e.message;}
 });
 const approvalLabels={active:"Active",consumed:"Used in a revision",revoked:"Revoked",expired:"Expired",stale:"Baseline changed","not-effective":"Not yet effective"};

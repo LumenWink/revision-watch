@@ -47,7 +47,7 @@
         <article><div class="label">Needs verification</div><div class="number" id="pending-count"></div><div class="hint">No deadline write applied</div></article>
         <article><div class="label">Agent state</div><div class="number state" id="agent-state"></div><div class="hint" id="agent-hint"></div><div class="hint latest" id="latest-action"></div></article>
       </section>
-      <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="research">Research</button><button type="button" data-section="approvals">Approvals</button><button type="button" data-section="sources">Public sources</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
+      <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="research">Research</button><button type="button" data-section="library">Research library</button><button type="button" data-section="approvals">Approvals</button><button type="button" data-section="sources">Public sources</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
       <div id="overview">
         <section id="guide" class="panel guide" hidden aria-labelledby="guide-title">
           <header><div><div class="eyebrow" id="guide-label">GUIDED EXAMPLE</div><h2 id="guide-title">Try the agent on a deadline</h2><p id="guide-copy">Try an unsigned copy, then a signed extension. Follow the result right here.</p></div><button type="button" class="outline" id="guide-next" hidden></button></header>
@@ -75,6 +75,17 @@
           </form>
           <div class="rows" id="research-items"></div>
           <div class="panel-foot"><p id="research-meta" role="status"></p><div class="actions"><button id="research-newest" type="button" class="outline" disabled>Newest</button><button id="research-older" type="button" class="outline" disabled>Older</button></div></div>
+        </section>
+      </div>
+      <div id="library" hidden>
+        <section class="panel" aria-labelledby="library-title">
+          <header><div><h2 id="library-title">Research library</h2><p>Keep local notes and source material for this project. These are unverified records, separate from signed notices, exact-date candidates and calendar entries. Markdown exports include bounded cited clues, not full originals.</p></div><div class="actions library-actions"><button type="button" class="outline" id="library-export-all">Download library Markdown</button><button type="button" class="outline" id="library-import-open">Import notes</button></div></header>
+          <form class="filter-bar library-filter" id="library-filter">
+            <label>Search titles or digests<input name="query" type="search" maxlength="100" spellcheck="false"></label><label>Format<select name="kind"><option value="">All formats</option><option value="txt">Text</option><option value="md">Markdown</option></select></label>
+            <button class="outline" type="submit">Search</button>
+          </form>
+          <div class="rows" id="library-items"></div>
+          <div class="panel-foot"><p id="library-meta" role="status"></p><div class="actions"><button id="library-newest" type="button" class="outline" disabled>Newest</button><button id="library-older" type="button" class="outline" disabled>Older</button></div></div>
         </section>
       </div>
       <div id="approvals" hidden>
@@ -138,12 +149,31 @@
 <label>Note (optional)<textarea name="note" rows="2" maxlength="700"></textarea></label><label id="review-more">Supplemental evidence (optional)<textarea name="evidence" rows="3" maxlength="2000"></textarea></label>
 <p class="form-error" id="review-form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="outline" id="review-cancel">Cancel</button><button type="submit" class="primary">Archive review</button></div></form></dialog>
 <dialog id="snapshot-dialog" aria-labelledby="snapshot-title"><div class="dialog-head"><h2 id="snapshot-title">Public evidence</h2><button class="outline" id="snapshot-close" type="button">Close</button></div><p class="hint" id="snapshot-meta"></p><pre id="snapshot-text" tabindex="0"></pre></dialog>
+<dialog id="library-import-dialog" aria-labelledby="library-import-title">
+<form id="library-import-form">
+<div class="dialog-head"><h2 id="library-import-title">Import unverified research</h2><button type="button" class="outline" data-close="library-import-dialog">Close</button></div>
+<p class="hint" id="library-project-scope"></p>
+<label>Input type<select name="method"><option value="files">Local .txt or .md files</option><option value="paste">Paste a note</option></select></label>
+<label>Source type<select name="source" required><option value="">Choose provenance…</option><option value="user">My own notes</option><option value="public">Copied from public material</option><option value="unknown">Unknown or unattributed</option></select></label>
+<p class="hint">This label records what you know about the source, not verification. No source is fetched. Do not submit credentials or secrets.</p>
+<div id="library-files-block"><label>Select notes<input type="file" name="files" accept=".txt,.md,text/plain,text/markdown" multiple required></label><p class="hint" id="library-upload-limits"></p></div>
+<div id="library-paste-block" hidden><label>Note title<input name="name" maxlength="100" autocomplete="off" disabled required></label><label>Text<textarea name="text" rows="7" maxlength="8000" spellcheck="false" disabled required></textarea></label></div>
+<p id="library-import-status" class="form-error" role="status" hidden></p>
+<div class="dialog-actions"><button class="primary" id="library-import-submit" type="submit">Save as unverified</button></div>
+</form>
+</dialog>
+<dialog id="library-detail-dialog" aria-labelledby="library-detail-title">
+<div class="dialog-head"><h2 id="library-detail-title">Unverified research note</h2><button type="button" class="outline" data-close="library-detail-dialog">Close</button></div>
+<p id="library-detail-status" class="hint" role="status"></p>
+<div id="library-detail-content"></div>
+<div class="dialog-actions"><button type="button" class="outline" id="library-mark-checked" disabled>Mark checked</button><button type="button" class="outline" id="library-archive" disabled>Archive note</button><button type="button" class="outline" id="library-export" disabled>Download Markdown</button></div>
+</dialog>
 <dialog id="research-brief-dialog" aria-labelledby="research-brief-title">
 <div class="dialog-head"><h2 id="research-brief-title">Workspace research brief</h2><button type="button" class="outline" data-close="research-brief-dialog">Close</button></div>
 <p>Registered dates and unconfirmed notice candidates are separate. This brief cannot authorize a change.</p>
 <p class="hint" id="research-brief-status" role="status"></p>
 <div id="research-brief-content"></div>
-<div class="dialog-actions"><button type="button" id="research-brief-export" class="outline" disabled>Download brief JSON</button></div>
+<div class="dialog-actions"><button type="button" id="research-brief-export" class="outline" disabled>Download brief JSON</button><button type="button" id="research-brief-markdown" class="outline">Download latest brief Markdown</button></div>
 </dialog>
 <dialog id="approval-dialog" aria-labelledby="approval-dialog-title"><div class="dialog-head"><h2 id="approval-dialog-title">Approval evidence</h2><button class="outline" data-close="approval-dialog" type="button">Close</button></div><div id="approval-dialog-body" aria-live="polite"></div></dialog>
 <dialog id="advance-dialog" aria-labelledby="advance-title"><form id="advance-form"><div class="dialog-head"><h2 id="advance-title">Authorize one earlier revision</h2></div><p class="hint" id="advance-label"></p><p class="hint">Applies to this exact milestone and current revision. Maximum seven days earlier, one successful change, and only from a newly issued, signed notice. Re-signing identical held text does not replay it. Stopping or revoking permission cancels the grant.</p>

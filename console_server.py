@@ -18,6 +18,7 @@ import watch_service
 import workbench
 import approval_views
 import research_digest
+import research_library
 import research_brief
 
 from finality import MAX_HEADER_BYTES as FINALITY_HEADER_BYTES
@@ -205,6 +206,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if len(url.query)>45 or re.search(r"%(?![0-9a-fA-F]{2})", url.query):
                 raise BadRequest(400, "Invalid research brief query.")
             args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=2)
+            if args == {"markdown":["1"]}:
+                body=research_library.workspace_markdown(self.server.store)
+                self._write(200,"text/markdown; charset=utf-8",body.encode("utf-8"),
+                            filename="revision-watch-research-brief.md")
+                return
             if not set(args)<={"id","download"} or any(len(v)!=1 for v in args.values()):
                 raise BadRequest(400, "Invalid research brief query.")
             if "download" in args and args["download"]!=["1"]:
@@ -222,6 +228,41 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 self._json(200,view)
             return
         item = PROJECT_PATH.fullmatch(url.path)
+        if item and item[2] in ("library", "library-item", "library-export"):
+            token = self._one_header("X-Revision-CSRF")
+            if not token or not token.isascii() or not hmac.compare_digest(token, self.server.csrf):
+                raise BadRequest(403, "Open the local console to view the research library.")
+            if len(url.query)>1600 or re.search(r"%(?![0-9a-fA-F]{2})", url.query):
+                raise BadRequest(400, "Invalid research library query.")
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=3)
+            if any(len(v)!=1 for v in args.values()):
+                raise BadRequest(400, "Use one value per parameter.")
+            params = {k:v[0] for k,v in args.items()}
+            project, action = item.groups()
+            try:
+                if action == "library":
+                    if not set(params)<={"query","kind","offset"}:
+                        raise BadRequest(400, "Invalid research library filters.")
+                    offset=params.get("offset","0")
+                    if not re.fullmatch(r"[0-9]{1,4}",offset,re.ASCII):
+                        raise BadRequest(400, "Invalid research library offset.")
+                    self._json(200,research_library.browse(self.server.store,project,
+                        query=params.get("query",""),kind=params.get("kind",""),offset=int(offset)))
+                elif not set(params)<={"id"} or (action=="library-item" and "id" not in params):
+                    raise BadRequest(400, "Provide the scoped note identifier.")
+                else:
+                    note=params.get("id")
+                    if note is not None and not re.fullmatch(r"[a-f0-9]{32}",note,re.ASCII):
+                        raise BadRequest(400, "Invalid note identifier.")
+                    if action=="library-item":
+                        self._json(200,research_library.detail(self.server.store,project,note))
+                    else:
+                        content=research_library.markdown(self.server.store,project,note)
+                        filename="revision-watch-research-note.md" if note else "revision-watch-research-library.md"
+                        self._write(200,"text/markdown; charset=utf-8",content.encode("utf-8"),filename=filename)
+            except KeyError:
+                raise BadRequest(404, "Research note or project not found in this scope.") from None
+            return
         if item and item[2] == "research":
             token = self._one_header("X-Revision-CSRF")
             if not token or not token.isascii() or not hmac.compare_digest(token, self.server.csrf):
@@ -342,14 +383,34 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 raise BadRequest(400, "Project name must be text.")
             self._json(200, self._wrapped_project(fn(ident, spec)))
             return
-        if self.command != "POST" or action not in {"permissions", "submit", "signed", "sample", "stop", "recover", "review", "sources", "source-state", "observation-review", "advance"}:
+        if self.command != "POST" or action not in {"permissions", "submit", "signed", "sample", "stop", "recover", "review", "sources", "source-state", "observation-review", "advance", "library", "library-item"}:
             raise BadRequest(404, "Not found.")
         data = self._body()
         if "field_id" in data and (
             type(data["field_id"]) is not str or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", data["field_id"], re.ASCII)
         ):
             raise BadRequest(400, "Field identifier is invalid.")
-        if action == "advance":
+        if action == "library":
+            exact_keys(data,{"items"})
+            if type(data["items"]) is not list:
+                raise BadRequest(400, "Send a batch of note objects.")
+            for x in data["items"]:
+                if type(x) is not dict:
+                    raise BadRequest(400, "Every note must be an object.")
+                exact_keys(x,{"name","kind","text","origin"})
+                if not all(type(v) is str for v in x.values()):
+                    raise BadRequest(400, "All note fields must be text.")
+            result = research_library.submit(store,ident,data["items"])
+        elif action == "library-item":
+            exact_keys(data,{"id","status"})
+            if type(data["id"]) is not str or not re.fullmatch(r"[a-f0-9]{32}",data["id"],re.ASCII) or data["status"] not in ("checked","archived"):
+                raise BadRequest(400, "Invalid note identifier or research status.")
+            try:
+                result = research_library.resolve(store,ident,data["id"],data["status"])
+            except KeyError:
+                raise BadRequest(404, "Research note or project not found in this scope.") from None
+        elif action == "advance":
+
             exact_keys(data, {"field_id","enabled"}, {"ttl_seconds"})
             result = store.set_advancement(ident,data["field_id"],data["enabled"],data.get("ttl_seconds"))
         elif action == "observation-review":
