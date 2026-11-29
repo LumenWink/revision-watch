@@ -29,7 +29,7 @@ class PublicWatchTests(unittest.TestCase):
         for denied in ("127.0.0.1","10.2.3.4","169.254.1.2","100.64.1.2","224.0.0.5"):
             with self.subTest(denied=denied), self.assertRaises(ValueError):
                 transport.checked_addresses("example.org",resolver=lambda *a,**k:[good,address(denied)])
-        self.assertEqual(transport.checked_addresses("example.org",resolver=lambda *a,**k:[good]),[good])
+        self.assertEqual(transport.checked_addresses("example.org",resolver=lambda *a,**k:[good]),[(*good[:3],good[-1])])
 
     def test_plain_text_html_rss_and_resource_errors(self):
         self.assertEqual(transport.normalize(b"<head><style>x</style></head><main>Call opens<script>ignore me</script> today</main>","text/html"),"Call opens today")

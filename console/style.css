@@ -61,3 +61,4 @@ form label:not(.check){display:grid;gap:4px;font-size:.8rem;font-weight:650;marg
 #snapshot-meta{overflow-wrap:anywhere;margin-top:8px}
 #snapshot-text{max-height:62vh;overflow:auto;background:var(--page);border:1px solid var(--line);padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.76rem}
 @media(max-width:490px){.filter-bar{grid-template-columns:1fr 1fr;gap:6px}.filter-bar button{justify-self:start}.panel-foot .actions{margin-top:5px}#sources .panel header{flex-wrap:wrap}}
+@media(max-width:700px){.shell{grid-template-columns:minmax(0,1fr)}.shell>main,.frame,#sources,.panel{min-width:0}}
