@@ -18,7 +18,7 @@ import uuid
 
 from policy import Authorization, MAX_SOURCE_BYTES, review
 from intake_review import read_only
-from source_trust import KEY_BYTES, MARKER, fingerprint, unseal
+from source_trust import ISSUED_REVISION, KEY_BYTES, MARKER, MAX_HEADER_BYTES, fingerprint, unseal
 
 SOURCE = "https://example.org/official/competitions"
 TARGET = "fellowship-round-a"
@@ -294,26 +294,27 @@ def run_once(root, binary, model, path=None, source_key=None):
     run = uuid.uuid4().hex
     path = path or root / "inbox" / "official-notice.txt"
     try:
-        cap = MAX_SOURCE_BYTES + (len(MARKER) + 76 if source_key is not None else 0)
+        cap = MAX_SOURCE_BYTES + (MAX_HEADER_BYTES if source_key is not None else 0)
         raw = read_input(path, cap)
     except OSError:
         return "input_unavailable"
     input_digest = sha256(raw).hexdigest()
     proof = "trusted_local_drop_only"
     valid_until = None
+    purpose = None
     if len(raw) > cap:
         raw, proof = None, "unsupported_input"
     elif source_key is not None:
-        envelope = raw
-        raw, proof = unseal(envelope, source_key, SOURCE)
-        if raw is not None:
-            valid_until = int(envelope[len(MARKER):len(MARKER) + 10])
+        verified = unseal(raw, source_key, SOURCE)
+        raw, proof, valid_until, purpose = (
+            verified.body, verified.reason, verified.expires_at, verified.purpose)
     elif raw.startswith(MARKER):
         raw, proof = None, "signed_notice_requires_enrollment"
     # Unauthenticated bytes must not reserve the authenticated payload's
     # dedupe identity if the real publisher later sends exactly that text.
-    digest = (sha256(raw).hexdigest() if raw is not None else
-              sha256(("unverified:" + input_digest).encode("ascii")).hexdigest())
+    can_review = raw is not None and (source_key is None or purpose == ISSUED_REVISION)
+    digest = (sha256(raw).hexdigest() if can_review else
+              sha256(("ineligible-envelope:" + input_digest).encode("ascii")).hexdigest())
     with connect(root) as db:
         with db:
             db.execute("BEGIN IMMEDIATE")
@@ -323,7 +324,7 @@ def run_once(root, binary, model, path=None, source_key=None):
                 return "duplicate"
             start = audit(db, run, "started", item=TARGET, sha256=digest,
                           input_name=path.name, operation="read local intake", source_proof=proof,
-                          publisher_valid_until_unix=valid_until)
+                          publisher_valid_until_unix=valid_until, publisher_purpose=purpose)
         emit(start)
 
         def stop():
@@ -341,6 +342,8 @@ def run_once(root, binary, model, path=None, source_key=None):
 
         if raw is None:
             return record("hold", reason=proof, captured_prefix_sha256=input_digest)
+        if not can_review:
+            return record("hold", reason="publisher_marked_not_issued", captured_sha256=sha256(raw).hexdigest())
         version, baseline = current(db, TARGET)
         auth = Authorization(TARGET, "Fellowship Round A", "submission deadline", SOURCE, baseline, version)
         try:

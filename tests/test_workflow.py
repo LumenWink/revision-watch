@@ -2,7 +2,7 @@
 import json
 import os
 from pathlib import Path
-from source_trust import seal
+from source_trust import INFORMATIONAL, ISSUED_REVISION, seal
 from agent import SOURCE
 import selectors
 import sqlite3
@@ -197,8 +197,9 @@ class Workflow(unittest.TestCase):
         p = self.watch()
         self.wait_step(p, "watch_ready")
 
-        def pack(doc, candidate_key=key, seconds=120):
-            return seal(candidate_key, SOURCE, doc.encode(), valid_until=int(time.time()) + seconds)
+        def pack(doc, candidate_key=key, seconds=120, purpose=ISSUED_REVISION):
+            return seal(candidate_key, SOURCE, doc.encode(), valid_until=int(time.time()) + seconds,
+                        purpose=purpose)
 
         def stopped(doc, expected, name):
             self.deliver(doc, name)
@@ -220,6 +221,7 @@ class Workflow(unittest.TestCase):
         unrelated = VALID.replace("Round A", "Round B")
         stopped(pack(unrelated), "no_explicit_scoped_revision", "outside-action-scope")
 
+        stopped(pack(VALID, purpose=INFORMATIONAL), "publisher_marked_not_issued", "signed-informational")
         first = pack(VALID)
         self.deliver(first, "first-authorized")
         initial = self.wait_step(p, "committed")
