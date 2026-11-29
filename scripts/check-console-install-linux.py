@@ -124,6 +124,9 @@ def check(cache):
         assert not (scratch / "warm state").exists()
         warm = launch(["--deps-dir", deps, "--workspace", scratch / "warm state"], env)
         assert all("Verified existing" not in line for line in warm["setup_transcript"])
+        cached_fallback = launch(["--bootstrap", "--deps-dir", deps, "--workspace", scratch / "cached bootstrap state"], env)
+        assert all(any(line.startswith("Verified existing " + name) for line in cached_fallback["setup_transcript"])
+                   for name in ("runtime.zip", "model.gguf"))
         missing = scratch / "missing deps"
         preview = launch(["--deps-dir", missing, "--workspace", scratch / "preview state"], env, expect_ready=False)
         assert any("no downloads will occur" in line for line in preview["setup_transcript"])
@@ -142,6 +145,7 @@ def check(cache):
         return {"host": platform.platform(), "python": platform.python_version(),
                 "staged_first_install_clean_dependency_and_state_dirs": prepared,
                 "warm_runtime_new_empty_state": warm,
+                "network_opt_in_mode_with_complete_cache_no_download": cached_fallback,
                 "missing_runtime_no_download": preview,
                 "invalid_offline_archive_blocks_start": True,
                 "curl_sentinel_attempted": False,

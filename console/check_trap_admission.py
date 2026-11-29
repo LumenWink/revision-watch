@@ -19,7 +19,7 @@ from source_trust import MAX_HEADER_BYTES
 def run(archive):
     with tempfile.TemporaryDirectory(prefix="revision-watch-trap-intake-") as directory, ZipFile(archive) as z:
         store = Store(Path(directory), bootstrap=True)
-        project, = store.list_projects()
+        project = store.load_example()
         project_id, field_id = project["id"], project["fields"][0]["id"]
         before = store.detail(project_id)["project"]["fields"]
         results = []

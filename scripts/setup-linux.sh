@@ -37,7 +37,7 @@ fetch() {
     exit 3
   fi
   printf 'Downloading %s\n' "$file"
-  curl --fail --silent --show-error --location --proto '=https' --connect-timeout 20 --max-time 690 \
+  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 690 \
     --output "$work/$file" "$url"
   (cd "$work"; printf '%s  %s\n' "$digest" "$file" | sha256sum -c)
   mv -f -- "$work/$file" "$dest/$file"
