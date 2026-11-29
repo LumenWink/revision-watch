@@ -105,3 +105,17 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(L.detail(self.s,self.p,new["id"])["state"],"pending")
         self.assertTrue(L.tick(self.s))
         self.assertEqual(L.detail(self.s,self.p,new["id"])["state"],"ready")
+
+    def test_distinct_provenance_is_kept_without_duplicate_conflict_evidence(self):
+        a="Alder travel fund application deadline is 2028-03-22T17:00:00Z."
+        b="Alder travel fund application deadline is 2028-03-25T13:00:00Z."
+        self.submit("first.txt",a,"public")
+        self.submit("second.txt",a,"public")
+        newest=self.submit("third.txt",b+"\nAlder travel fund is paused.\nAlder travel fund requires an identity.");
+        for _ in range(3): self.assertTrue(L.tick(self.s))
+        d=L.detail(self.s,self.p,newest["id"])
+        self.assertEqual(L.browse(self.s,self.p)["total"],3)
+        self.assertEqual(len(d["conflicts"]),1)
+        self.assertEqual(d["conflicts"][0]["other_sha256"],sha256(a.encode()).hexdigest())
+        self.assertEqual({f["kind"] for f in d["findings"]},
+                         {"candidate_instant","status_excerpt","requirement_excerpt"})

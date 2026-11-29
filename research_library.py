@@ -23,8 +23,8 @@ ID=re.compile(r"[0-9a-f]{32}",re.ASCII)
 ORIGINS={"user","public","unknown"}
 INSTANT=re.compile(rf"(?<![\w]){STAMP}(?![\d:+-])",re.ASCII)
 CIVIL=re.compile(r"(?<![\w])\d{4}-\d{2}-\d{2}(?![\w])",re.ASCII)
-STATUS=re.compile(r"\b(?:cancelled|canceled|withdrawn|postponed|rescheduled|reopened|provisional|suspended|draft|closed|open)\b",re.I)
-REQ=re.compile(r"\b(?:eligibility|required|requirements?|must submit|language|portfolio|entry fee)\b",re.I)
+STATUS=re.compile(r"\b(?:cancelled|canceled|withdrawn|postponed|rescheduled|reopened|provisional|suspended|paused|draft|closed|open)\b",re.I)
+REQ=re.compile(r"\b(?:eligibility|requires?|required|requirements?|must submit|language|portfolio|entry fee)\b",re.I)
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS library_documents(
  id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
@@ -220,7 +220,7 @@ def _conflicts(db,rec,findings):
                 target.setdefault(f["field_id"],set()).add(f["value"])
         grouped.update(proposed)
         return {k:next(iter(v)) for k,v in grouped.items() if len(v)==1}
-    own=scoped(findings); found=[]
+    own=scoped(findings); found=[]; compared=set()
     if own:
         rows=db.execute("""SELECT a.* FROM library_documents a WHERE a.project=? AND a.state='ready'
             AND a.id<>? AND a.series<>? AND a.sha256<>? AND NOT EXISTS(
@@ -228,7 +228,9 @@ def _conflicts(db,rec,findings):
             ORDER BY a.created_ns DESC LIMIT 80""",(rec["project"],rec["id"],rec["series"],rec["sha256"]))
         for earlier in rows:
             for f,when in scoped(json.loads(earlier["findings"] or "[]")).items():
-                if f in own and own[f]!=when and len(found)<12:
+                key=(f,earlier["sha256"])
+                if f in own and own[f]!=when and len(found)<12 and key not in compared:
+                    compared.add(key)
                     found.append(dict(other_id=earlier["id"],other_sha256=earlier["sha256"],
                                       field_id=f,value=own[f],other_value=when,status="potential_disagreement"))
     return found
