@@ -10,6 +10,9 @@ from console_server import MAX_BODY, MAX_ENVELOPE, PrivateConsoleServer
 
 
 class FakeStore:
+    def console_state(self):
+        return {"paused": False, "busy": False}
+
     def __init__(self):
         self.calls = []
 
@@ -48,6 +51,14 @@ class FakeStore:
     def stop(self, ident):
         self.calls.append(("stop", ident))
         return {"paused": True}
+
+    def stop_all(self):
+        self.calls.append(("stop_all",))
+        return {"paused": True, "busy": False}
+
+    def recover_all(self):
+        self.calls.append(("recover_all",))
+        return {"paused": False, "busy": False}
 
     def recover(self, ident):
         self.calls.append(("recover", ident))
@@ -154,6 +165,17 @@ class ConsoleHTTPTests(unittest.TestCase):
         self.assertEqual(self.status("POST", p+"/recover", {}, auth=True), 200)
         self.assertEqual([call[0] for call in self.store.calls],
                          ["create", "update", "permissions", "submit", "sample", "stop", "recover"])
+
+    def test_console_wide_control_requires_operator_and_no_extra_fields(self):
+        self.assertEqual(self.status("POST", "/api/console/stop", {}), 403)
+        self.assertEqual(self.status("POST", "/api/console/recover", {"force": True}, auth=True), 400)
+        code, _, body = self.request("POST", "/api/console/stop", {}, auth=True)
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["paused"])
+        code, _, body = self.request("POST", "/api/console/recover", {}, auth=True)
+        self.assertEqual(code, 200)
+        self.assertFalse(json.loads(body)["paused"])
+        self.assertEqual(self.store.calls, [("stop_all",), ("recover_all",)])
 
     def test_validation_prevents_unexpected_authority_fields(self):
         p = "/api/projects/fixture"

@@ -32,3 +32,5 @@ form label:not(.check){display:grid;gap:4px;font-size:.8rem;font-weight:650;marg
 .field-editor{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto}
 @media(max-width:480px){.field-editor{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 8px;border-top:1px solid var(--line)}.field-editor label:nth-child(3){margin-top:0}.field-editor .icon{justify-self:end}}
 .panel-foot h3{font-size:.9rem;margin:0}.panel-foot>div>p{max-width:52ch}
+.latest{margin-top:4px;color:var(--accent)}
+@media(max-width:640px){#settings .panel header{align-items:flex-start;flex-wrap:wrap}.toolbar .danger{min-width:100px}}

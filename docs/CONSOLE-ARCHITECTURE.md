@@ -15,9 +15,9 @@ permission and state checks inside the final write transaction → audit and evi
   model can veto for contextual uncertainty. Original body digest and original evidence are retained.
 - Write: only the authenticated field in its parent project may update; stop, permission, epoch,
   current baseline, and expiry are checked at the write transaction. Revocation quarantines affected
-  queued work. A durable stop marks active work for cancellation; the supervisor signals its
+  queued work. A durable workspace stop revokes admission across all projects, including new project activation. A separate scoped stop affects one project. In either case, the stop marks active work for cancellation; the supervisor signals its
   isolated model process group and records observed exit. Recovery cannot resurrect admitted work;
-  new intake must be explicitly enabled again.
+  clearing the workspace latch leaves all projects stopped. Recovery and enablement are separate per-project actions.
 - Runtime: one local serial worker can serve multiple independently authorized projects. No RSS,
   mail, crawler, external integration, accounts, or network model. Do not use as a multi-user server.
 - Hold conditions: no autonomous retry after conflicts, prior-baseline mismatches, ambiguous dates

@@ -162,3 +162,42 @@ class ConsoleModelTests(unittest.TestCase):
         self.assertEqual(self.store.detail(demo)["queue_count"],0)
         oj = self.store.sample(other["id"])
         self.assertEqual(self.expect(other["id"],oj["run"],{"committed","held"})["state"],"committed")
+
+    def test_one_console_stop_cancels_live_worker_and_quarantines_all_projects(self):
+        demo = self.demo["id"]
+        other = self.store.create({"name":"Another sandbox","source":"Second test issuer","mode":"sandbox",
+                                   "fields":[{"label":"Other panel","baseline":"2026-12-07T09:00:00Z"}]})
+        self.store.permissions(other["id"],True)
+        running = self.store.sample(demo)
+        deadline = time.monotonic()+8
+        while time.monotonic()<deadline:
+            if any(e["step"]=="model_started" and e["run"]==running["run"]
+                   for e in self.store.detail(demo)["events"]):
+                break
+            time.sleep(.01)
+        else:
+            self.fail("Model was not observed running")
+        waiting = self.store.sample(other["id"])
+        self.assertTrue(self.store.stop_all()["paused"])
+        self.assertEqual(self.expect(demo,running["run"],{"cancelled"})["reason"],"console_stopped")
+        self.assertEqual(self.expect(other["id"],waiting["run"],{"quarantined"})["reason"],"console_stopped")
+        self.assertTrue(any(e.get("verified_worker_exit") for e in self.store.detail(demo)["events"]
+                            if e["run"]==running["run"]))
+        self.assertFalse(self.store.console_state()["busy"])
+        self.assertRaises(RuntimeError, self.store.recover, demo)
+        self.assertRaises(RuntimeError, self.store.permissions, demo, True)
+        self.assertRaises(RuntimeError, self.store.sample, other["id"])
+        self.assertRaises(RuntimeError, self.store.submit, other["id"], "A local unverified note.")
+        self.store.close()
+        self.store = Store(self.work.name, BIN, MODEL, start_worker=True)
+        self.addCleanup(self.store.close)
+        self.assertTrue(self.store.console_state()["paused"])
+        self.assertFalse(self.store.recover_all()["paused"])
+        for pid in (demo,other["id"]):
+            detail = self.store.detail(pid)
+            self.assertTrue(detail["project"]["paused"])
+            self.assertFalse(detail["project"]["enabled"])
+            self.assertEqual(detail["queue_count"],0)
+            self.assertEqual(detail["changes"],[])
+        self.assertFalse(self.store.recover(demo)["enabled"])
+        self.assertTrue(self.store.detail(other["id"])["project"]["paused"])

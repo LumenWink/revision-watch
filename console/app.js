@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const v = {csrf:null, projects:[], id:null, detail:null, section:"overview", busy:false, stopping:false, epoch:0, loading:false, keys:{}};
+const v = {csrf:null, console:{paused:false,busy:false}, projects:[], id:null, detail:null, section:"overview", busy:false, stopping:false, epoch:0, loading:false, keys:{}};
 const project = () => v.detail?.project;
 const fs = p => p?.fields || [];
 const fieldID = f => f.id || f.field_id;
@@ -70,23 +70,28 @@ function render() {
   const p=project(), d=v.detail, fields=fs(p);
   $("empty").hidden=!!p||!!v.id;
   $("project-view").hidden=!p;
-  $("stop").hidden=!p;
-  $("stop").disabled=v.stopping||!!p?.paused;
+  $("stop").disabled=!v.csrf||v.stopping||v.console.paused;
+  $("global-paused").hidden=!v.console.paused;
+  $("recover-all").disabled=v.console.busy||v.busy;
+  $("new-rail").disabled=!v.csrf||v.console.paused;
+  $("new-main").disabled=!v.csrf||v.console.paused;
   $("crumb").textContent=p?.name||(v.id?"Loading project":"Overview");
   if(!p)return;
   $("title").textContent=p.name;
   $("mode").textContent=p.mode==="sandbox"?"TEST SANDBOX · SYNTHETIC PUBLISHER":"VERIFIED PUBLISHER WORKSPACE";
   $("summary").textContent=p.mode==="sandbox"?"Test the real agent with isolated synthetic notices.":"Track deadlines from notices signed by your enrolled publisher.";
   $("paused").hidden=!p.paused;
-  $("recover").hidden=!p.paused || d.recover_supported===false;
+  $("recover").hidden=!p.paused || v.console.paused || d.recover_supported===false;
   $("recover").disabled=v.busy||!!p.busy;
   $("submit-open").disabled=v.busy||p.paused;
   $("field-count").textContent=fields.length;
   $("pending-count").textContent=held(d).length;
   $("agent-state").textContent=p.paused?"Stopped":p.busy?"Processing":(p.enabled===false?"Disabled":d.worker_status==="exited"?"Worker offline":d.model_ready?"Listening":"Model unavailable");
   $("agent-hint").textContent=p.paused?"Stop state stored locally":(d.queue_count?d.queue_count+" queued":d.worker_status==="exited"?"Restart the local service":d.model_ready?"Local runtime":"See the setup instructions");
+  const last=(d.events||[]).find(x=>["queued","started","model_started","model_result","hold","cancelled","committed"].includes(x.step));
+  $("latest-action").textContent=last?({queued:"Latest: signed notice queued",started:"Latest: checking notice",model_started:"Latest: local model running",model_result:"Latest model decision: "+(last.verdict||"unavailable"),hold:"Latest: notice held",cancelled:"Latest: processing cancelled",committed:"Latest: deadline committed"}[last.step]):"";
   $("edit-open").hidden=false;
-  $("new-rail").disabled=!v.csrf;
+  $("project-stop").disabled=p.paused||v.stopping;
   $("sample-area").hidden=p.mode!=="sandbox";
   $("sample").disabled=!!(v.busy||p.paused||!d.model_ready||p.enabled===false||!fields.some(f=>f.enabled));
   changed("fields",[fields,p.paused,v.busy],()=>list("fields",fields.map(f=>
@@ -115,7 +120,7 @@ function render() {
     list("settings-rows",rows,"");
     const sel=$("sample-field");
     const previous=sel.value;
-    sel.replaceChildren(...fields.filter(f=>f.enabled).map(f=>{const n=el("option",f.label);n.value=fieldID(f);return n;}));
+    sel.replaceChildren(...fields.filter(f=>f.enabled).map(f=>{const n=el("option",f.label+" · "+human(f.field));n.value=fieldID(f);return n;}));
     if([...sel.options].some(o=>o.value===previous))sel.value=previous;
   });
 }
@@ -128,6 +133,7 @@ async function refresh(force=false) {
     if(epoch!==v.epoch)return;
     v.csrf=session.csrf_token||session.csrf;
     v.projects=session.projects||[];
+    v.console=session.console||{paused:false,busy:false};
     if(!v.id||!v.projects.some(p=>p.id===v.id))v.id=v.projects[0]?.id||null;
     const id=v.id;
     const detail=id?await api("/projects/"+id):null;
@@ -180,7 +186,7 @@ function updateMode() {
   $("edit-form").elements.source.placeholder=sandbox?"e.g. Atlas test publisher":"e.g. Atlas program office";
 }
 function openEdit(isNew=true) {
-  if(v.busy)return;
+  if(v.busy||(isNew&&v.console.paused))return;
   const form=$("edit-form");
   form.reset();say("",false,"edit-error");
   $("create-options").hidden=!isNew;
@@ -221,7 +227,7 @@ function switchIntake() {
 $("submit-form").elements.method.addEventListener("change",switchIntake);
 $("submit-open").addEventListener("click",()=>{
   $("submit-form").reset();switchIntake();say("",false,"submit-error");
-  $("submit-field").replaceChildren(...fs(project()).map(f=>{const n=el("option",f.label);n.value=fieldID(f);return n;}));
+  $("submit-field").replaceChildren(...fs(project()).map(f=>{const n=el("option",f.label+" · "+human(f.field));n.value=fieldID(f);return n;}));
   $("submit").showModal();
 });
 $("submit-form").addEventListener("submit",async e=>{
@@ -239,19 +245,39 @@ $("submit-form").addEventListener("submit",async e=>{
     await action("submit",{text:form.elements.text.value,field_id},"Notice submitted for verification.","submit-error","submit");
   }
 });
-$("stop").addEventListener("click",async()=>{
-  if(v.stopping||!v.id)return;
-  const id=v.id, name=project()?.name||"the project";
+async function stopNow(scoped) {
+  if(v.stopping||(!v.id&&scoped))return;
+  const id=v.id, name=scoped?(project()?.name||"the project"):"all projects";
   v.stopping=true;render();
   try {
-    await api("/projects/"+id+"/stop","POST",{});
+    await api(scoped?"/projects/"+id+"/stop":"/console/stop","POST",{});
     say("Emergency stop accepted for "+name+". Check Audit log for the worker outcome.");
     v.epoch++;
     await refresh(true);
   } catch(e) {say("Stop not confirmed: "+e.message,true);}
   finally {v.stopping=false;render();}
-});
+}
+$("stop").addEventListener("click",()=>void stopNow(false));
+$("project-stop").addEventListener("click",()=>void stopNow(true));
 $("sample").addEventListener("click",()=>{void action("sample",{field_id:$("sample-field").value,scenario:$("scenario").value},"Test notice queued. Follow the outcome in the Audit log.");});
-$("recover").addEventListener("click",()=>{$("restart-form").reset();say("",false,"restart-error");$("restart").showModal();});
-$("restart-form").addEventListener("submit",e=>{e.preventDefault();void action("recover",{},"Stop cleared. Enable project processing in Settings to accept new authenticated notices.","restart-error","restart");});
-void refresh();window.setInterval(()=>{if(!document.hidden)void refresh();},1250);
+function openRecovery(global) {
+  const dialog=$("restart");
+  dialog.dataset.scope=global?"global":"project";
+  $("restart-title").textContent=global?"Clear workspace stop":"Authorize restart";
+  $("restart-description").textContent=global?
+    "All projects stay paused and disabled after this action. Recover and re-enable each project individually. No old work is replayed.":
+    "Old queued notices remain quarantined. After clearing the stop, re-enable project processing in Settings. Only new authenticated notices can run.";
+  $("restart-consent").textContent=global?"I authorize clearing the workspace stop.":"I authorize clearing the stop for this project.";
+  $("restart-form").reset();say("",false,"restart-error");dialog.showModal();
+}
+$("recover").addEventListener("click",()=>openRecovery(false));
+$("recover-all").addEventListener("click",()=>openRecovery(true));
+$("restart-form").addEventListener("submit",e=>{
+  e.preventDefault();
+  if($("restart").dataset.scope==="global"){
+    void mutate("/console/recover","POST",{},"Workspace stop cleared. Projects remain stopped.","restart-error","restart");
+  } else {
+    void action("recover",{},"Stop cleared. Enable project processing in Settings to accept new authenticated notices.","restart-error","restart");
+  }
+});
+void refresh();window.setInterval(()=>{if(!document.hidden)void refresh();},650);

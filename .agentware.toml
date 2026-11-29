@@ -1,2 +1,2 @@
 track = "Research & Study"
-pitch = "An offline agent that updates only the verified research deadline, preserves the evidence, and stops before it can make another change."
+pitch = "A local agent that tracks multiple research projects, updates only authenticated and authorized deadlines, and stops all work on command."

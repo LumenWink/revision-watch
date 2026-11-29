@@ -70,11 +70,12 @@ database, and emergency-stop path as other projects.
    trial, or a verified publisher for a real workflow. Add your own notice subject, exact field
    name and timezone-qualified ISO start date. Subjects and field names use ASCII letters, numbers,
    spaces and hyphens. **Settings → Enable** starts processing.
-4. To test the stop, queue a fresh signed test on another field and click **Emergency stop** while
-   the worker is processing. The stop is visible on every selected project view. Audit distinguishes
-   actual worker exit from a stop when there was no live worker. Old queued notices may be
-   quarantined; they never replay silently. A restart requires clearing the stop and enabling
-   processing again. Prior committed revisions are retained.
+4. Queue a fresh signed test, then click **Emergency stop** in the top bar while the worker is
+   processing. This stops **all** projects, not only the selected one. Settings also has a project-only
+   stop. Audit distinguishes a verified worker exit from a stop when there was no live worker.
+   Queued notices are quarantined; they never replay silently. Clearing the workspace stop
+   does not restart anything: explicitly recover a project, then enable its fresh intake.
+   Prior committed revisions are retained.
 
 For a repeatable browser-independent test of a stop **during actual inference** (it waits for
 `model_started` rather than relying on human timing):

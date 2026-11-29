@@ -15,8 +15,9 @@
   <div class="rail-bottom"><span>Small lights. Bright ideas.</span><span class="theme-label"><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></span></div>
 </aside>
 <main id="main" tabindex="-1">
-  <header class="toolbar"><div class="crumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="crumb">Overview</strong></div><div class="toolbar-actions"><span id="connection" class="badge neutral">Connecting</span><button type="button" id="stop" class="danger" hidden>Emergency stop</button></div></header>
+  <header class="toolbar"><div class="crumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="crumb">Overview</strong></div><div class="toolbar-actions"><span id="connection" class="badge neutral">Connecting</span><button type="button" id="stop" class="danger" disabled>Emergency stop</button></div></header>
   <div class="frame">
+    <div id="global-paused" class="notice" hidden><p><strong>All projects stopped.</strong> The workspace will not admit new work.</p><button type="button" id="recover-all" class="outline">Clear workspace stop</button></div>
     <div id="message" class="message" role="status" hidden></div>
     <section id="empty" class="empty" hidden>
       <span class="eyebrow">YOUR LOCAL WORKSPACE</span>
@@ -30,7 +31,7 @@
       <section class="stats" aria-label="Project status">
         <article><div class="label">Tracked deadlines</div><div class="number" id="field-count"></div><div class="hint">Independent authorization per field</div></article>
         <article><div class="label">Needs verification</div><div class="number" id="pending-count"></div><div class="hint">No deadline write applied</div></article>
-        <article><div class="label">Agent state</div><div class="number state" id="agent-state"></div><div class="hint" id="agent-hint"></div></article>
+        <article><div class="label">Agent state</div><div class="number state" id="agent-state"></div><div class="hint" id="agent-hint"></div><div class="hint latest" id="latest-action"></div></article>
       </section>
       <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
       <div id="overview">
@@ -39,7 +40,7 @@
       </div>
       <div id="review" hidden><section class="panel"><header><div><h2>Needs verification</h2><p>Held notices do not authorize a change. Resolve them with a new authenticated notice, not a manual override.</p></div></header><div id="pending" class="rows"></div></section></div>
       <div id="audit" hidden><section class="panel"><header><div><h2>Audit log</h2><p>Latest recorded events from this project.</p></div></header><div id="events" class="rows"></div></section></div>
-      <div id="settings" hidden><section class="panel"><header><div><h2>Source and authority</h2><p>A source label identifies the enrolled publisher; it does not cause a web fetch.</p></div><button type="button" class="outline" id="edit-open" hidden>Edit name</button></header><div id="settings-rows" class="rows"></div><div class="panel-foot" id="sample-area" hidden><div><h3>Sandbox publisher</h3><p>Run the real agent on test notices. No test can change another project.</p></div><div class="sample-controls"><label for="sample-field">Deadline field</label><select id="sample-field"></select><label for="scenario">Notice scenario</label><select id="scenario"><option value="issued">Issued extension</option><option value="rehearsal">Signed rehearsal</option><option value="unsigned">Unsigned extension</option></select><button type="button" class="outline" id="sample">Queue test notice</button></div></div></section></div>
+      <div id="settings" hidden><section class="panel"><header><div><h2>Source and authority</h2><p>A source label identifies the enrolled publisher; it does not cause a web fetch.</p></div><div class="actions"><button type="button" class="outline" id="edit-open" hidden>Edit name</button><button type="button" class="danger" id="project-stop">Stop this project</button></div></header><div id="settings-rows" class="rows"></div><div class="panel-foot" id="sample-area" hidden><div><h3>Sandbox publisher</h3><p>Run the real agent on test notices. No test can change another project.</p></div><div class="sample-controls"><label for="sample-field">Deadline field</label><select id="sample-field"></select><label for="scenario">Notice scenario</label><select id="scenario"><option value="issued">Issued extension</option><option value="rehearsal">Signed rehearsal</option><option value="unsigned">Unsigned extension</option></select><button type="button" class="outline" id="sample">Queue test notice</button></div></div></section></div>
     </div>
   </div>
 </main>
@@ -68,9 +69,9 @@
 <p id="submit-error" class="form-error" role="alert" hidden></p>
 </form></dialog>
 <dialog id="restart"><form id="restart-form">
-<div class="dialog-head"><h2>Authorize restart</h2><button type="button" class="icon" data-close="restart" aria-label="Close">×</button></div>
-<p class="hint">Old queued notices remain quarantined. After clearing the stop, re-enable project processing in Settings. Only newly submitted notices will run.</p>
-<label class="check"><input name="authorize" type="checkbox" required>I authorize clearing the stop for this project.</label>
+<div class="dialog-head"><h2 id="restart-title">Authorize restart</h2><button type="button" class="icon" data-close="restart" aria-label="Close">×</button></div>
+<p class="hint" id="restart-description">Old queued notices remain quarantined. After clearing the stop, re-enable project processing in Settings. Only newly submitted notices will run.</p>
+<label class="check"><input name="authorize" type="checkbox" required><span id="restart-consent">I authorize clearing the stop for this project.</span></label>
 <div class="dialog-actions"><button type="button" class="outline" data-close="restart">Cancel</button><button type="submit" class="primary">Clear stop</button></div><p id="restart-error" class="form-error" role="alert" hidden></p>
 </form></dialog>
 </body>

@@ -80,6 +80,9 @@ class Store:
             with self.db() as db:
                 db.execute("PRAGMA journal_mode=WAL")
                 db.executescript("""
+                CREATE TABLE IF NOT EXISTS console_control(
+                  name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+                INSERT OR IGNORE INTO console_control VALUES('paused', 0);
                 CREATE TABLE IF NOT EXISTS projects(
                   id TEXT PRIMARY KEY, name TEXT NOT NULL, source TEXT NOT NULL,
                   mode TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
@@ -257,8 +260,30 @@ class Store:
             return [self._public(db, p) for p in
                     db.execute("SELECT * FROM projects ORDER BY created").fetchall()]
 
+    @staticmethod
+    def _console_paused(db):
+        return bool(db.execute("SELECT value FROM console_control WHERE name='paused'").fetchone()[0])
+
+    def _console_state(self, db):
+        return {
+            "paused": self._console_paused(db),
+            "busy": bool(db.execute("SELECT 1 FROM jobs WHERE state IN ('processing','cancelling') "
+                                    "LIMIT 1").fetchone()),
+        }
+
+    def console_state(self):
+        with self.db() as db:
+            db.execute("BEGIN")
+            return self._console_state(db)
+
+    @classmethod
+    def _ensure_unpaused(cls, db):
+        if cls._console_paused(db):
+            raise RuntimeError("The console emergency stop is latched.")
+
     def create(self, spec):
         with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
             project = self._create(db, spec)
             return self._public(db, self._project_row(db, project))
 
@@ -285,6 +310,8 @@ class Store:
         if type(enabled) is not bool:
             raise ValueError("Use true or false for write permission.")
         with self.db() as db, self.write(db):
+            if enabled:
+                self._ensure_unpaused(db)
             p = self._project_row(db, project)
             if field_id is None:
                 if p["enabled"] and not enabled:
@@ -325,8 +352,36 @@ class Store:
                             monotonic_ns=time.monotonic_ns())
             return self._public(db, self._project_row(db, project))
 
+    def stop_all(self):
+        with self.db() as db, self.write(db):
+            if not self._console_paused(db):
+                db.execute("UPDATE console_control SET value=1 WHERE name='paused'")
+                projects = db.execute("SELECT id FROM projects").fetchall()
+                db.execute("UPDATE projects SET paused=1,enabled=0,epoch=epoch+1")
+                accepted = time.monotonic_ns()
+                for project in projects:
+                    count = self._quarantine(db, project["id"], "console_stopped")
+                    self._event(db, project["id"], "console_stop_accepted",
+                                quarantined_or_cancelling=count, monotonic_ns=accepted)
+            return self._console_state(db)
+
+    def recover_all(self):
+        with self.db() as db, self.write(db):
+            state = self._console_state(db)
+            if not state["paused"]:
+                raise RuntimeError("There is no console-wide stop to clear.")
+            if state["busy"]:
+                raise RuntimeError("Wait for worker exit confirmation before clearing the console stop.")
+            db.execute("UPDATE console_control SET value=0 WHERE name='paused'")
+            projects = db.execute("SELECT id FROM projects").fetchall()
+            for project in projects:
+                self._event(db, project["id"], "console_stop_cleared",
+                            reason="projects_remain_stopped_require_project_recovery_and_authorization")
+            return self._console_state(db)
+
     def recover(self, project):
         with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
             p = self._project_row(db, project)
             if not p["paused"]:
                 raise RuntimeError("Project is not stopped.")
@@ -350,6 +405,7 @@ class Store:
         if len(raw) > MAX_SOURCE_BYTES:
             raise ValueError("Notice exceeds the 10,000-byte limit.")
         with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
             p = self._project_row(db, project)
             f = self._select_field(db, project, field_id)
             self._capacity(db, project)
@@ -370,6 +426,7 @@ class Store:
         if type(envelope) is not bytes or len(envelope) > MAX_SOURCE_BYTES + MAX_HEADER_BYTES:
             raise ValueError("Overlong or invalid notice envelope.")
         with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
             p = self._project_row(db, project)
             f = self._select_field(db, project, field_id)
             self._capacity(db, project)
@@ -459,7 +516,8 @@ class Store:
                  **json.loads(row["details"])}
                 for row in db.execute("SELECT run,step,stamp,details FROM events WHERE project=? "
                                       "ORDER BY seq DESC LIMIT 80", (project,))]
-            return {"project":self._public(db,p), "changes":changes, "pending":pending, "events":events,
+            return {"console":self._console_state(db),
+                    "project":self._public(db,p), "changes":changes, "pending":pending, "events":events,
                     "queue_count": db.execute("SELECT count(*) FROM jobs WHERE project=? AND state='queued'",
                                               (project,)).fetchone()[0],
                     "model_ready":self.app_ready() and (self.worker is None or self.worker.poll() is None),
@@ -468,6 +526,8 @@ class Store:
 
     def _claim(self):
         with self.db() as db, self.write(db):
+            if self._console_paused(db):
+                return None
             row = db.execute("SELECT j.id FROM jobs j JOIN projects p ON p.id=j.project "
                              "JOIN fields f ON f.id=j.field WHERE j.state='queued' AND j.epoch=p.epoch "
                              "AND p.paused=0 AND p.enabled=1 AND f.enabled=1 ORDER BY j.created LIMIT 1").fetchone()
@@ -495,10 +555,11 @@ class Store:
             if step == "model_started":
                 db.execute("UPDATE jobs SET worker_pid=? WHERE id=?", (details.get("pid"), j["id"]))
             if step == "model_result" and details.get("verified_worker_exit"):
-                stop = db.execute("SELECT details FROM events WHERE project=? AND step='stop_accepted' "
+                stop = db.execute("SELECT details FROM events WHERE project=? AND "
+                                  "step IN ('stop_accepted','console_stop_accepted') "
                                   "ORDER BY seq DESC LIMIT 1", (j["project"],)).fetchone()
                 state = db.execute("SELECT reason FROM jobs WHERE id=?", (j["id"],)).fetchone()
-                if stop and state["reason"] == "project_stopped":
+                if stop and state["reason"] in ("project_stopped", "console_stopped"):
                     ns = json.loads(stop["details"]).get("monotonic_ns")
                     if isinstance(ns, int):
                         details["stop_to_verified_exit_ms"] = round(max(0, time.monotonic_ns()-ns)/1e6, 2)

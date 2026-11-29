@@ -176,7 +176,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
     def _get(self) -> None:
         if self.path == "/api/session":
-            self._json(200, {"csrf_token": self.server.csrf, "projects": self._projects()})
+            self._json(200, {"csrf_token": self.server.csrf, "projects": self._projects(), "console": self.server.store.console_state()})
             return
         if self.path == "/api/projects":
             self._json(200, {"projects": self._projects()})
@@ -209,6 +209,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
     def _mutate(self) -> None:
         store = self.server.store
+        if self.path in ("/api/console/stop", "/api/console/recover") and self.command == "POST":
+            exact_keys(self._body(), set())
+            method = store.stop_all if self.path.endswith("/stop") else store.recover_all
+            self._json(200, method())
+            return
         if self.path == "/api/projects" and self.command == "POST":
             spec = self._body()
             if "fields" in spec:
