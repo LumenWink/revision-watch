@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, parse_qs
 import watch_service
+import workbench
 
 from policy import MAX_SOURCE_BYTES
 from source_trust import MAX_HEADER_BYTES
@@ -152,11 +153,13 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             raise BadRequest(400, "Request must be a JSON object.")
         return data
 
-    def _write(self, status: int, content_type: str, content: bytes) -> None:
+    def _write(self, status: int, content_type: str, content: bytes, *, filename=None) -> None:
         self.close_connection = True
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))
+        if filename is not None:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -182,6 +185,13 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/projects":
             self._json(200, {"projects": self._projects()})
+            return
+        if self.path == "/api/workbench":
+            self._json(200,workbench.overview(self.server.store))
+            return
+        if self.path == "/api/schedule.csv":
+            self._write(200,"text/csv; charset=utf-8",workbench.dates_csv(self.server.store),
+                        filename="revision-watch-schedule.csv")
             return
         url = urlsplit(self.path)
         item = PROJECT_PATH.fullmatch(url.path)
@@ -270,14 +280,20 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 raise BadRequest(400, "Project name must be text.")
             self._json(200, self._wrapped_project(fn(ident, spec)))
             return
-        if self.command != "POST" or action not in {"permissions", "submit", "signed", "sample", "stop", "recover", "review", "sources", "source-state"}:
+        if self.command != "POST" or action not in {"permissions", "submit", "signed", "sample", "stop", "recover", "review", "sources", "source-state", "observation-review", "advance"}:
             raise BadRequest(404, "Not found.")
         data = self._body()
         if "field_id" in data and (
             type(data["field_id"]) is not str or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", data["field_id"], re.ASCII)
         ):
             raise BadRequest(400, "Field identifier is invalid.")
-        if action == "review":
+        if action == "advance":
+            exact_keys(data, {"field_id","enabled"}, {"ttl_seconds"})
+            result = store.set_advancement(ident,data["field_id"],data["enabled"],data.get("ttl_seconds"))
+        elif action == "observation-review":
+            exact_keys(data, {"seq","outcome"}, {"note"})
+            result = watch_service.resolve(store,ident,data["seq"],data["outcome"],data.get("note",""))
+        elif action == "review":
             exact_keys(data, {"run","outcome"}, {"note","supplemental_evidence"})
             result = store.resolve_review(ident, data["run"], data["outcome"],
                                           data.get("note",""),data.get("supplemental_evidence",""))

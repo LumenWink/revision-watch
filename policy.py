@@ -93,7 +93,7 @@ def mentions(line: str, target: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(target)}(?![\w-])", line, re.I) is not None
 
 def review(auth: Authorization, intake_source: str, document: str, *,
-           literal_scope_keywords: bool = False) -> Review:
+           literal_scope_keywords: bool = False, max_advance_days: int = 0) -> Review:
     """The source identifier comes from the trusted intake, never from document text."""
     raw = document.encode("utf-8")
     digest = sha256(raw).hexdigest()
@@ -148,6 +148,9 @@ def review(auth: Authorization, intake_source: str, document: str, *,
     if new == old:
         return Review("same_instant_no_revision", digest, ())
     days = (new - old).total_seconds() / 86400
-    if not 0 < days <= MAX_EXTENSION_DAYS:
+    if days < 0 and max_advance_days > 0:
+        if -days > max_advance_days:
+            return Review("advance_exceeds_authorized_range", digest, ())
+    elif not 0 < days <= MAX_EXTENSION_DAYS:
         return Review("out_of_scope_date_change", digest, ())
     return Review("eligible_for_semantic_review", digest, tuple(candidates))

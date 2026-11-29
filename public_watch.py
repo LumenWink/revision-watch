@@ -64,22 +64,48 @@ class PinnedHTTPS(http.client.HTTPSConnection):
 
 
 class VisibleText(HTMLParser):
+    """Keep primary landmark text where present; never interpret active content."""
+    IGNORE = {"script","style","noscript","template","svg","head","nav","footer","aside","iframe","form"}
+    VOID = {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.skip = []
-        self.chunks = []
+        self.stack = []
+        self.skipping = 0
+        self.main_depth = 0
+        self.chunks, self.primary = [], []
 
     def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style", "noscript", "template", "svg", "head"}:
-            self.skip.append(tag)
+        if tag in self.VOID:
+            return
+        block = tag in self.IGNORE or any(k=="hidden" for k,v in attrs)
+        primary = tag=="main" or any(k=="role" and v=="main" for k,v in attrs)
+        if len(self.stack)>=512:
+            raise ValueError("HTML nesting exceeds safe parsing limit.")
+        self.stack.append((tag,block,primary))
+        self.skipping += block
+        self.main_depth += primary
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag,attrs)
+        if tag not in self.VOID:
+            self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
-        if self.skip and tag == self.skip[-1]:
-            self.skip.pop()
+        # Find the last match and close implicit descendants; ignore unmatched closing tags.
+        for idx in range(len(self.stack)-1,-1,-1):
+            if self.stack[idx][0]==tag:
+                for _,block,main in self.stack[idx:]:
+                    self.skipping -= block
+                    self.main_depth -= main
+                del self.stack[idx:]
+                break
 
     def handle_data(self, data):
-        if not self.skip:
+        if not self.skipping:
             self.chunks.append(data)
+            if self.main_depth:
+                self.primary.append(data)
 
 
 def normalize(body, mime):
@@ -90,7 +116,7 @@ def normalize(body, mime):
         parser = VisibleText()
         parser.feed(text)
         parser.close()
-        text = " ".join(parser.chunks)
+        text = " ".join(parser.primary if any(p.strip() for p in parser.primary) else parser.chunks)
     elif mime != "text/plain":
         if re.search(r"<!\s*(?:DOCTYPE|ENTITY)", text, re.I):
             raise ValueError("XML declarations for entities or DTDs are unsupported.")

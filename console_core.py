@@ -1,6 +1,7 @@
 """Private local console state and genuine background worker for Revision Watch."""
 
 import argparse
+import advancement
 from contextlib import contextmanager
 import ctypes
 from datetime import timedelta
@@ -113,6 +114,7 @@ class Store:
                   run TEXT, step TEXT NOT NULL, stamp INTEGER NOT NULL, details TEXT NOT NULL);
                 """)
                 review_queue.install(db)
+                advancement.install(db)
                 db.executescript(watch_service.SCHEMA)
         if start_worker:
             self.start_worker()
@@ -232,11 +234,17 @@ class Store:
             raise KeyError("Project not found.")
         return p
 
-    @staticmethod
-    def _fields(db, project):
-        rows = db.execute("SELECT id,label,field,baseline,current,revision,enabled FROM fields "
-                          "WHERE project=? ORDER BY rowid", (project,))
-        return [{**dict(row), "enabled": bool(row["enabled"])} for row in rows]
+    _FIELD_SELECT = (
+        "SELECT f.*, a.nonce AS advance_nonce, a.revision AS advance_revision,"
+        " a.expires_unix AS advance_expires_unix FROM fields f"
+        " LEFT JOIN advance_grants a ON a.field_id=f.id"
+    )
+
+    @classmethod
+    def _fields(cls, db, project):
+        rows = db.execute(cls._FIELD_SELECT + " WHERE f.project=? ORDER BY f.rowid", (project,))
+        return [{**{k:row[k] for k in ("id","label","field","baseline","current","revision")},
+                 "enabled":bool(row["enabled"]), **advancement.public(row)} for row in rows]
 
     def _public(self, db, p):
         fields = self._fields(db, p["id"])
@@ -311,9 +319,10 @@ class Store:
 
     def _select_field(self, db, project, field_id):
         if field_id is None:
-            row = db.execute("SELECT * FROM fields WHERE project=? ORDER BY rowid LIMIT 1", (project,)).fetchone()
+            row = db.execute(self._FIELD_SELECT + " WHERE f.project=? ORDER BY f.rowid LIMIT 1",
+                             (project,)).fetchone()
         else:
-            row = db.execute("SELECT * FROM fields WHERE project=? AND id=?",
+            row = db.execute(self._FIELD_SELECT + " WHERE f.project=? AND f.id=?",
                              (project, identifier(field_id))).fetchone()
         if row is None:
             raise KeyError("Field not found for this project.")
@@ -330,6 +339,7 @@ class Store:
                 if p["enabled"] and not enabled:
                     db.execute("UPDATE projects SET enabled=0,epoch=epoch+1 WHERE id=?", (project,))
                     self._quarantine(db, project, "permission_revoked")
+                    self._clear_project_advances(db, project)
                 else:
                     db.execute("UPDATE projects SET enabled=? WHERE id=?", (int(enabled), project))
             else:
@@ -339,8 +349,42 @@ class Store:
                     # Cancel active work for this field, including a quick
                     # disable/enable cycle, without invalidating siblings.
                     self._quarantine(db, project, "field_permission_revoked", field["id"])
+                    db.execute("DELETE FROM advance_grants WHERE field_id=?", (field["id"],))
             self._event(db, project, "permission_changed", enabled=enabled, field_id=field_id)
             return self._public(db, self._project_row(db, project))
+
+    @staticmethod
+    def _clear_project_advances(db, project):
+        db.execute("DELETE FROM advance_grants WHERE field_id IN (SELECT id FROM fields WHERE project=?)", (project,))
+
+    def set_advancement(self, project, field_id, enabled, ttl_seconds=None):
+        identifier(field_id)
+        if type(enabled) is not bool:
+            raise ValueError("Advance authorization requires true or false.")
+        if enabled:
+            if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= advancement.MAX_TTL:
+                raise ValueError("Provide a lifetime from 1 to 86400 seconds.")
+        elif ttl_seconds is not None:
+            raise ValueError("Do not provide a lifetime when revoking authority.")
+        with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
+            p = self._project_row(db, project)
+            f = self._select_field(db, project, field_id)
+            if enabled and (p["paused"] or not p["enabled"] or not f["enabled"]):
+                raise RuntimeError("Enable this project and field before authorizing an earlier date.")
+            if not enabled and f["advance_nonce"] is None:
+                return self._public(db, p)
+            self._quarantine(db, project, "advance_authority_changed", f["id"])
+            db.execute("DELETE FROM advance_grants WHERE field_id=?", (f["id"],))
+            expiry = None
+            if enabled:
+                expiry = int(time.time()) + ttl_seconds
+                db.execute("INSERT INTO advance_grants VALUES(?,?,?,?)",
+                           (f["id"],uuid.uuid4().hex,f["revision"],expiry))
+            self._event(db, project, "advance_authorized" if enabled else "advance_revoked",
+                        field_id=f["id"], base_revision=f["revision"], expires_unix=expiry,
+                        max_advance_days=advancement.MAX_DAYS)
+            return self._public(db, p)
 
     def _quarantine(self, db, project, reason, field=None):
         query = "SELECT id,state FROM jobs WHERE project=? AND state IN ('queued','processing')"
@@ -362,6 +406,7 @@ class Store:
                 db.execute("UPDATE projects SET paused=1,epoch=epoch+1 WHERE id=?", (project,))
                 watch_service.stop_for(db, project)
                 count = self._quarantine(db, project, "project_stopped")
+                self._clear_project_advances(db, project)
                 self._event(db, project, "stop_accepted", quarantined_or_cancelling=count,
                             monotonic_ns=time.monotonic_ns())
             return self._public(db, self._project_row(db, project))
@@ -372,6 +417,7 @@ class Store:
                 db.execute("UPDATE console_control SET value=1 WHERE name='paused'")
                 projects = db.execute("SELECT id FROM projects").fetchall()
                 db.execute("UPDATE projects SET paused=1,enabled=0,epoch=epoch+1")
+                db.execute("DELETE FROM advance_grants")
                 accepted = time.monotonic_ns()
                 for project in projects:
                     watch_service.stop_for(db, project["id"])
@@ -455,9 +501,20 @@ class Store:
             return {"id": jid, "run": jid, "state": "held", "reason": reason, "sha256": digest}
 
     @staticmethod
-    def _source_binding(p, f):
-        # This binds a publisher's envelope to exactly one project and field.
-        return ":".join(("revision-watch-console", p["id"], f["id"], p["source"]))
+    def _source_binding(p, f, advance_nonce=None):
+        # Signed grant binding distinguishes envelopes made before and after
+        # explicit earlier-date authority. Default v5 binding remains valid for delays.
+        base = ":".join(("revision-watch-console", p["id"], f["id"], p["source"]))
+        return base if advance_nonce is None else base + ":advance:" + advance_nonce
+
+    def _verified_notice(self, p, f, envelope):
+        key = self._key(p["id"])
+        nonce = f["advance_nonce"]
+        if nonce is not None:
+            verified = unseal(envelope, key, self._source_binding(p, f, nonce))
+            if verified.reason in ("publisher_mac_verified", "authenticated_notice_expired"):
+                return verified, nonce
+        return unseal(envelope, key, self._source_binding(p, f)), None
 
     def ingest(self, project, field_id, envelope, *, actor="local_publisher"):
         if type(envelope) is not bytes or len(envelope) > MAX_SOURCE_BYTES + MAX_HEADER_BYTES:
@@ -466,7 +523,7 @@ class Store:
             self._ensure_unpaused(db)
             p = self._project_row(db, project)
             f = self._select_field(db, project, field_id)
-            notice = unseal(envelope, self._key(project), self._source_binding(p, f))
+            notice, advance_nonce = self._verified_notice(p, f, envelope)
             body = notice.body
             reason = notice.reason
             try:
@@ -499,7 +556,8 @@ class Store:
                        "verified" if authorized_candidate else "held_envelope",
                        envelope if authorized_candidate else None, digest, text, p["epoch"], time.time_ns()))
             self._event(db, project, state if state == "queued" else "hold", jid, reason=reason,
-                        actor=actor, sha256=digest, field_id=f["id"], purpose=notice.purpose)
+                        actor=actor, sha256=digest, field_id=f["id"], purpose=notice.purpose,
+                        bound_to_current_advance=advance_nonce is not None)
             return {"id":jid, "run":jid, "state":state, "reason":reason,"sha256":digest}
 
     def sample(self, project, scenario="issued", field_id=None):
@@ -523,7 +581,7 @@ class Store:
             # baseline; only the publisher proof is absent.
             return self.submit(project, text, f["id"])
         text = text.encode("utf-8")
-        envelope = seal(self._key(project), self._source_binding(p, f), text,
+        envelope = seal(self._key(project), self._source_binding(p, f, advancement.current(f)), text,
                         valid_until=int(time.time()) + 180, purpose=ISSUED_REVISION)
         return self.ingest(project, f["id"], envelope, actor="synthetic_sandbox_publisher")
 
@@ -614,21 +672,35 @@ class Store:
                         details["stop_to_verified_exit_ms"] = round(max(0, time.monotonic_ns()-ns)/1e6, 2)
             self._event(db, j["project"], step, j["id"], field_id=j["field"], **details)
 
-    def _finish(self, j, reason, *, old=None, new=None, line=None, expires=None):
+    def _finish(self, j, reason, *, old=None, new=None, line=None, expires=None, advance_proof=None):
         with self.db() as db, self.write(db):
             p = self._project_row(db, j["project"])
             f = self._select_field(db, p["id"], j["field"])
             observed = db.execute("SELECT * FROM jobs WHERE id=?", (j["id"],)).fetchone()
             state = "held"
             revision = None
+            checked_at = time.time()
             if not self._can_write(observed, p, f):
                 state, reason = "cancelled", observed["reason"] or "permission_changed_before_write"
-            elif new is not None and expires is not None and time.time() >= expires:
+            elif new is not None and (expires is None or checked_at >= expires):
                 reason = "authenticated_notice_expired_before_commit"
             elif new is not None and old == f["current"]:
-                revision = f["revision"] + 1
-                db.execute("UPDATE fields SET current=?,revision=? WHERE id=?", (new, revision, f["id"]))
-                state, reason = "committed", "authorized_field_updated"
+                advancing = advancement.is_advance(old, new)
+                if advancing and (advance_proof is None or advancement.current(f, now=checked_at) != advance_proof):
+                    reason = "advance_permission_expired_or_changed_before_commit"
+                elif advancing and not advancement.within_bounds(old, new, now=checked_at):
+                    reason = "advance_outside_authorized_window"
+                else:
+                    revision = f["revision"] + 1
+                    db.execute("UPDATE fields SET current=?,revision=? WHERE id=?", (new, revision, f["id"]))
+                    if f["advance_nonce"] is not None:
+                        # A changed baseline exhausts the one-revision grant.
+                        db.execute("DELETE FROM advance_grants WHERE field_id=?", (f["id"],))
+                        self._event(db, p["id"], "advance_authority_retired", j["id"], field_id=f["id"],
+                                    reason="registered_baseline_changed")
+                    state, reason = "committed", (
+                        "authorized_field_advanced" if advancing else "authorized_field_updated"
+                    )
             elif new is not None:
                 reason = "baseline_changed_during_run"
             db.execute("UPDATE jobs SET state=?,reason=?,evidence_line=?,previous=?,updated=?,revision=?,"
@@ -645,7 +717,7 @@ class Store:
             siblings = [s for s in self._fields(db,p["id"]) if s["id"] != f["id"]]
         if not self._active(j):
             return self._finish(j, "permission_changed_before_model")
-        verified = unseal(j["envelope"], self._key(p["id"]), self._source_binding(p, f))
+        verified, advance_proof = self._verified_notice(p, f, j["envelope"])
         if verified.body is None or verified.purpose != ISSUED_REVISION:
             return self._finish(j, verified.reason)
         raw = verified.body.decode("utf-8")
@@ -655,6 +727,12 @@ class Store:
             normalized = normalize_notice(raw, label=f["label"], field=f["field"]) if normalize_notice else raw
         except ValueError:
             return self._finish(j, "ambiguous_or_unsupported_natural_date")
+        if advancement.is_cancellation(raw, f):
+            self._event_run(j, "policy", reason="schedule_cancellation_read_only")
+            return self._finish(j, "schedule_cancellation_read_only")
+        if advancement.is_provisional(raw):
+            self._event_run(j, "policy", reason="schedule_provisional_read_only")
+            return self._finish(j, "schedule_provisional_read_only")
         source = self._source_binding(p, f)
         auth = Authorization(f["id"], f["label"], f["field"], source, f["current"], f["revision"])
         for raw_line in normalized.splitlines():
@@ -672,13 +750,28 @@ class Store:
                         mentions(raw_line, sibling["field"])):
                     self._event_run(j, "policy", reason="ambiguous_configured_field")
                     return self._finish(j, "ambiguous_configured_field")
-        decision = review(auth, source, normalized, literal_scope_keywords=True)
+        # Parse both directions, then enforce field authority before inference.
+        decision = review(auth, source, normalized, literal_scope_keywords=True,
+                          max_advance_days=advancement.MAX_DAYS)
         self._event_run(j, "policy", reason=decision.reason,
                         supported_date_normalization=normalized != raw)
         if not decision.evidence:
             return self._finish(j, decision.reason)
         line = decision.evidence[0]
-        model_args = {} if f["field"].casefold() == "submission deadline" else {"system_prompt": GENERAL_SYSTEM}
+        advancing = line.new < line.old
+        if advancing:
+            if advance_proof is None or advance_proof != advancement.current(f):
+                return self._finish(j, "advance_requires_fresh_authorization", line=line.line)
+            if not advancement.within_bounds(line.old.isoformat(), line.new.isoformat(), now=time.time()):
+                return self._finish(j, "advance_outside_authorized_window", line=line.line)
+        if advancing:
+            model_args = {"system_prompt": advancement.ADVANCE_SYSTEM}
+        elif f["field"].casefold() == "submission deadline":
+            model_args = {}
+        elif "deadline" in f["field"].casefold():
+            model_args = {"system_prompt": GENERAL_SYSTEM}
+        else:
+            model_args = {"system_prompt": advancement.LATER_SCHEDULE_SYSTEM}
         verdict, rc = ask_model(self.binary, self.model, raw, lambda: not self._active(j),
                                 lambda pid: self._event_run(j, "model_started", pid=pid), **model_args)
         self._event_run(j, "model_result", verdict=verdict, worker_exit_code=rc,
@@ -687,7 +780,7 @@ class Store:
         if verdict != "ALLOW":
             return self._finish(j, verdict, line=line.line)
         return self._finish(j, verdict, old=f["current"], new=line.new.isoformat(), line=line.line,
-                            expires=verified.expires_at)
+                            expires=verified.expires_at, advance_proof=advance_proof)
 
     def _reap_interrupted(self):
         # A previous supervisor exited without finishing these decisions;
@@ -739,7 +832,7 @@ class Store:
         raw = text.encode("utf-8")
         if not raw or len(raw) > MAX_SOURCE_BYTES:
             raise ValueError("Notice size is unsupported.")
-        return seal(self._key(project), self._source_binding(p, f), raw,
+        return seal(self._key(project), self._source_binding(p, f, advancement.current(f)), raw,
                     valid_until=int(time.time()) + ttl, purpose=purpose)
 
     def publish(self, project, field_id, text, ttl=300, purpose=ISSUED_REVISION):

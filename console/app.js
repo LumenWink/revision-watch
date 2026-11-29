@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const v = {csrf:null, console:{paused:false,busy:false}, projects:[], id:null, detail:null, section:"overview", busy:false, stopping:false, epoch:0, loading:false, keys:{}};
+const v = {agendaMode:false,agenda:null,csrf:null, console:{paused:false,busy:false}, projects:[], id:null, detail:null, section:"overview", busy:false, stopping:false, epoch:0, loading:false, keys:{}};
 const project = () => v.detail?.project;
 const fs = p => p?.fields || [];
 const fieldID = f => f.id || f.field_id;
@@ -24,6 +24,11 @@ const reasons={
   authorization_disabled:["Write permission is disabled","If the scope is correct, enable the relevant project and field in Settings, then request a fresh notice."],
   model_or_worker_unavailable:["Model could not finish","Check the local runtime, then request a fresh signed notice."],
   HOLD:["Model did not confirm an issued change","Check whether the notice is final. A draft or unconfirmed report should not change the deadline."],
+  advance_requires_fresh_authorization:["Earlier revision needs a fresh signed notice","Authorize this exact milestone in Settings, then ask the enrolled publisher for a newly issued notice with a distinct body and the current date. Review does not authorize it."],
+  advance_exceeds_authorized_range:["Advance exceeds seven days","Check the proposed earlier date. This scope cannot make that change automatically."],
+  advance_outside_authorized_window:["Earlier date outside the grant","Only a future date no more than seven days earlier is eligible."],
+  advance_permission_expired_or_changed_before_commit:["Advance authorization expired or changed","The old run will not replay. Check the current baseline and obtain a fresh notice."],
+  schedule_cancellation_read_only:["Cancellation needs review","Status changes are never applied automatically."],
   console_stopped:["Workspace stopped",stopHint],
   project_stopped:["Project stopped",stopHint],
 };
@@ -85,7 +90,7 @@ function changed(key,value,render) {
   const stamp=JSON.stringify(value);
   if(v.keys[key]!==stamp){v.keys[key]=stamp;render();}
 }
-function pick(id) {v.epoch++;v.id=id;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;setSection("overview");say("");render();void refresh();}
+function pick(id) {v.epoch++;v.id=id;v.agendaMode=false;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;setSection("overview");say("");render();void refresh();}
 function render() {
   changed("projects",[v.id,v.projects.map(p=>[p.id,p.name,p.paused])],()=>{
     $("projects").replaceChildren(...v.projects.map(p=>{
@@ -96,8 +101,11 @@ function render() {
     }));
   });
   const p=project(), d=v.detail, fields=fs(p);
-  $("empty").hidden=!!p||!!v.id;
-  $("project-view").hidden=!p;
+  $("empty").hidden=v.agendaMode||!!p||!!v.id;
+  $("project-view").hidden=v.agendaMode||!p;
+  $("workbench-view").hidden=!v.agendaMode;
+  $("workbench-open").disabled=!v.csrf;
+  $("workbench-open").setAttribute("aria-pressed",String(v.agendaMode));
   $("stop").disabled=!v.csrf||v.stopping||v.console.paused;
   $("global-paused").hidden=!v.console.paused;
   $("recover-all").disabled=v.console.busy||v.busy;
@@ -106,7 +114,8 @@ function render() {
   $("load-main").disabled=!v.csrf||v.console.paused||v.busy;
   $("load-example").hidden=!v.projects.length||v.projects.some(p=>p.built_in);
   $("load-example").disabled=!v.csrf||v.console.paused||v.busy;
-  $("crumb").textContent=p?.name||(v.id?"Loading project":"Overview");
+  $("crumb").textContent=v.agendaMode?"Agenda":(p?.name||(v.id?"Loading project":"Overview"));
+  if(v.agendaMode){renderAgenda();return;}
   if(!p)return;
   $("title").textContent=p.name;
   $("mode").textContent=p.mode==="sandbox"?"TEST SANDBOX · SYNTHETIC PUBLISHER":"VERIFIED PUBLISHER WORKSPACE";
@@ -130,7 +139,7 @@ function render() {
   $("sample").disabled=!!(v.busy||p.paused||!d.model_ready||p.enabled===false||!fields.some(f=>f.enabled));
   renderGuide(p,d,fields);
   changed("fields",[fields,p.enabled,p.paused],()=>list("fields",fields.map(f=>
-    row(f.label,human(f.field)+" · "+fmt(f.current || f.baseline)+"   ·   Revision "+(f.revision||f.version||1),badge(f.enabled&&p.enabled&&!p.paused?"Extensions allowed":"Read only",f.enabled&&p.enabled&&!p.paused?"":"neutral"))
+    row(f.label,human(f.field)+" · "+fmt(f.current || f.baseline)+"   ·   Revision "+(f.revision||f.version||1),badge(f.enabled&&p.enabled&&!p.paused?(f.advance_enabled?"Temporary advance grant":"Extensions allowed"):"Read only",f.enabled&&p.enabled&&!p.paused?"":"neutral"))
   ),"No deadline fields."));
   changed("changes",d.changes,()=>list("changes",(d.changes||[]).map(c=>{
     const f=fields.find(f=>fieldID(f)===(c.field_id||c.field));
@@ -164,7 +173,16 @@ function render() {
     for(const f of fields){
       const b=button(f.enabled?"Revoke write":"Authorize write",()=>action("permissions",{enabled:!f.enabled,field_id:fieldID(f)},"Field permission updated."));
       b.disabled=v.busy||p.paused;
-      rows.push(row(f.label+" · "+human(f.field),(f.enabled?"Only an extension of this exact deadline is allowed.":"No writes to this deadline.")+"\nField ID: "+fieldID(f),b,true));
+      const exp=f.advance_expires_at;
+      const ops=el("div",null,"field-ops");
+      const advance=button(f.advance_enabled?"Revoke advance":"Authorize one advance",()=>{
+        if(f.advance_enabled)void action("advance",{field_id:fieldID(f),enabled:false},"Advance grant revoked.");
+        else openAdvance(f);
+      });
+      advance.disabled=!!(v.busy||p.paused||!p.enabled||!f.enabled);
+      ops.append(b,advance);
+      rows.push(row(f.label+" · "+human(f.field),(f.enabled?(f.advance_enabled?
+        "Extension or one earlier revision until "+exp+".":"Extensions only unless you add a temporary grant."):"No writes to this milestone.")+"\nField ID: "+fieldID(f),ops,true));
     }
     rows[1].querySelector("button").disabled=v.busy||p.paused;
     rows.push(row("Project ID",p.id,null,true));
@@ -186,6 +204,15 @@ async function refresh(force=false) {
     v.projects=session.projects||[];
     v.console=session.console||{paused:false,busy:false};
     if(!v.id||!v.projects.some(p=>p.id===v.id))v.id=v.projects[0]?.id||null;
+    if(v.agendaMode){
+      const a=await api("/workbench");
+      if(epoch!==v.epoch||!v.agendaMode)return;
+      v.agenda=a;
+      $("connection").textContent="Local";
+      $("connection").className="badge";
+      render();
+      return;
+    }
     const id=v.id;
     const detail=id?await api("/projects/"+id):null;
     if(epoch!==v.epoch||id!==v.id)return;
@@ -197,7 +224,8 @@ async function refresh(force=false) {
     if(epoch!==v.epoch)return;
     $("connection").textContent="Disconnected";
     $("connection").className="badge red";
-    if(!v.detail)say("Cannot connect to the local service. Check that it is running, then refresh.",true);
+    if(v.agendaMode)say("Unable to refresh the local agenda.",true,"agenda-error");
+    if(!v.detail&&!v.agendaMode)say("Cannot connect to the local service. Check that it is running, then refresh.",true);
   }finally{v.loading=false;}
 }
 async function mutate(path,method,body,success,errorID="message",dialog=null) {
@@ -365,10 +393,11 @@ $("restart-form").addEventListener("submit",e=>{
 
 
 const panelPage={review:0,sources:0}; let panelSeq=0, selectedReview=null;
-const watchNames={baseline_saved:"Baseline saved",needs_review_possible_match:"Needs review · possible deadline match",needs_review_no_clear_match:"Needs review · no clear match",needs_review_model_unavailable:"Needs review · model inconclusive or unavailable",unchanged_visible_text:"No visible text change",snapshot_limit:"Evidence limit reached",source_or_content_rejected:"Source or content rejected",network_unavailable:"Source unreachable",redirect_blocked:"Redirect not followed",operator_stop:"Stopped by operator"};
+const watchNames={dns_unavailable:"DNS unavailable · retry scheduled",source_timed_out:"Source timed out",baseline_saved:"Baseline saved",needs_review_possible_match:"Needs review · possible deadline match",needs_review_no_clear_match:"Needs review · no clear match",needs_review_model_unavailable:"Needs review · model inconclusive or unavailable",unchanged_visible_text:"No visible text change",snapshot_limit:"Evidence limit reached",source_or_content_rejected:"Source or content rejected",network_unavailable:"Source unreachable",redirect_blocked:"Redirect not followed",operator_stop:"Stopped by operator"};
 const watchLabel = x => watchNames[x] || human(x);
-function openReview(x){
-  selectedReview={id:v.id,run:x.run};
+function openReview(x,observation=false){
+  selectedReview={id:v.id,run:x.run,seq:observation?x.seq:null};
+  $("review-more").hidden=observation;
   $("review-form").reset();
   say("",false,"review-form-error");
   $("review-dialog").showModal();
@@ -398,6 +427,7 @@ function renderReview(data){
 async function loadPanels(){
   const id=v.id, tab=v.section;
   if(!id||!["review","sources"].includes(tab)||document.hidden)return;
+  if(v.agendaMode)return;
   const seq=++panelSeq;
   const q=tab==="review"?new URLSearchParams({status:$("review-filter").elements.status.value,
     query:$("review-filter").elements.query.value,offset:panelPage.review,limit:25}):
@@ -428,13 +458,21 @@ function renderWatches(data){
     });
     b.disabled=!!(p?.paused||v.console.paused||["fetching","cancelling"].includes(x.state)||x.code==="snapshot_limit");
     return row(x.url,[human(x.state),watchLabel(x.code), "Every "+(x.seconds/60)+" min",
-       x.checked&&("Last started "+new Date(x.checked*1000).toLocaleString())].filter(Boolean).join(" · "),b);
+       x.checked&&("Last checked "+new Date(x.checked*1000).toLocaleString()),
+       x.enabled&&x.due&&("Next eligible check "+new Date(x.due*1000).toLocaleString()),
+       x.consecutive_failures&&("Consecutive failures: "+x.consecutive_failures)].filter(Boolean).join(" · "),b);
   }),"No public sources configured for this project.");
   list("watch-items",data.items.map(x=>{
-    const n=row(watchLabel(x.decision),x.url+" · "+new Date(x.fetched*1000).toLocaleString(),
-      button("Open evidence",()=>void openSnapshot(x.seq)));
+    const controls=el("div",null,"field-ops");
+    controls.append(button("Open evidence",()=>void openSnapshot(x.seq)));
+    if(x.decision.startsWith("needs_review_")&&!x.outcome){
+      const review=button("Close review",()=>openReview(x,true));review.disabled=v.console.paused;controls.append(review);
+    }
+    if(x.outcome)controls.append(badge(x.outcome==="recorded"?"Findings archived":"Dismissed","neutral"));
+    const n=row(watchLabel(x.decision),x.url+" · "+new Date(x.fetched*1000).toLocaleString(),controls);
     const info=el("details",null,"receipt");
     info.append(el("summary","View changed excerpt"),el("blockquote",x.excerpt),el("p","SHA-256: "+x.sha,"mono"));
+    if(x.note)info.append(el("p","Review note: "+x.note));
     n.firstElementChild.append(info);
     return n;
   }),"No source evidence yet.");
@@ -467,7 +505,52 @@ $("watch-form").addEventListener("submit",async e=>{
 $("review-form").addEventListener("submit",async e=>{
   e.preventDefault();const f=e.currentTarget, x=selectedReview;
   if(!x||x.id!==v.id)return;
-  await mutate("/projects/"+x.id+"/review","POST",{run:x.run,outcome:f.elements.outcome.value,note:f.elements.note.value,supplemental_evidence:f.elements.evidence.value},
+  const payload={outcome:f.elements.outcome.value,note:f.elements.note.value};
+  if(x.seq!==null){
+    await mutate("/projects/"+x.id+"/observation-review","POST",{...payload,seq:x.seq},
+      "Observation archived. No publisher identity or deadline permission changed.","review-form-error","review-dialog");
+    return;
+  }
+  await mutate("/projects/"+x.id+"/review","POST",{...payload,run:x.run,supplemental_evidence:f.elements.evidence.value},
     "Review archived. Deadline and permission unchanged.","review-form-error","review-dialog");
 });
+
+let advanceField=null;
+function openAdvance(f){
+  advanceField={project:v.id,field:fieldID(f)};
+  $("advance-form").reset();
+  $("advance-label").textContent=f.label+" · "+human(f.field);
+  say("",false,"advance-error");
+  $("advance-dialog").showModal();
+}
+$("advance-cancel").addEventListener("click",()=>$("advance-dialog").close());
+$("advance-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!advanceField||advanceField.project!==v.id)return;
+  await mutate("/projects/"+v.id+"/advance","POST",{field_id:advanceField.field,enabled:true,
+    ttl_seconds:Number(e.currentTarget.elements.ttl.value)},
+    "Temporary one-use advance grant recorded.","advance-error","advance-dialog");
+});
+$("workbench-open").addEventListener("click",()=>{
+  v.epoch++;v.agendaMode=true;v.keys={};say("");render();void refresh(true);
+});
+$("agenda-window").addEventListener("change",renderAgenda);
+function renderAgenda(){
+  const a=v.agenda;if(!a)return;
+  say("",false,"agenda-error");
+  const filter=$("agenda-window").value;
+  const now=Date.parse(a.generated_at), later=now+30*24*3600*1000;
+  const soon=r=>Date.parse(r.current)>=now&&Date.parse(r.current)<=later;
+  const dates=a.dates.filter(r=>filter==="all"||filter==="upcoming"&&soon(r)||filter==="past"&&Date.parse(r.current)<now);
+  $("agenda-soon").textContent=a.dates.filter(soon).length;
+  $("agenda-notices").textContent=a.open_notices;
+  $("agenda-observations").textContent=a.open_observations;
+  changed("agenda-lists",[dates,a.recent_changes],()=>{
+    list("agenda-dates",dates.map(r=>row(r.label+" · "+human(r.field),
+      r.project+(r.mode==="sandbox"?" · Test sandbox":"")+(r.paused?" · Stopped":"")+"\n"+fmt(r.current)+" · Revision "+r.revision,
+      button("Open",()=>pick(r.project_id)))),"No milestones in this window.");
+    list("agenda-changes",a.recent_changes.map(r=>row(r.label+" · "+human(r.field),r.project+
+      "\n"+fmt(r.previous)+" → "+fmt(r.current),button("Open",()=>pick(r.project_id)))),"No confirmed changes yet.");
+  });
+}
 void refresh();window.setInterval(()=>{if(!document.hidden)void refresh();},1000);

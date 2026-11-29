@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch the one-user console. Internet is opt-in via --bootstrap only.
+# Launch the one-user console. Dependency downloads are opt-in via --bootstrap only.
 set -euo pipefail
 base="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 deps="$base/run/deps"

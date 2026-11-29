@@ -10,6 +10,7 @@
 <div class="shell">
 <aside class="rail" aria-label="Workspace">
   <a class="brand" href="/" aria-label="Revision Watch home"><span class="mark brand-slot" aria-hidden="true">RW</span><span><b>Revision Watch</b><small>LumenWink</small></span></a>
+  <button type="button" class="rail-example" id="workbench-open">Workspace agenda</button>
   <div class="rail-label"><span>Projects</span><button type="button" class="icon" id="new-rail" aria-label="New project">+</button></div>
   <nav id="projects" class="projects" aria-label="Projects"></nav><button type="button" class="rail-example" id="load-example" hidden>Load example workspace</button>
   <div class="rail-bottom"><span>Small lights. Bright ideas.</span><span class="theme-label"><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></span></div>
@@ -27,8 +28,17 @@
         <article><div><h2>Try a guided example</h2><p>Use the real agent and a synthetic publisher. Compare two notices, then stop the worker.</p></div><button type="button" class="primary" id="load-main">Load example workspace</button></article>
         <article><div><h2>Start from an empty workspace</h2><p>Define your own publisher and deadlines. Automatic writes start disabled.</p></div><button type="button" class="outline" id="new-main">Create project</button></article>
       </div>
-      <p class="hint">Files and decisions stay here. No web polling or cloud model calls.</p>
+      <p class="hint">Files and decisions stay here. Public checks are optional and read-only. No cloud model calls.</p>
     </section>
+    <div id="workbench-view" hidden>
+      <section class="intro"><div><div class="eyebrow">WORKSPACE · LOCAL SCHEDULE</div><h1>Agenda</h1><p>See what's due, what moved, and what still needs a decision.</p></div><a id="agenda-export" class="outline local-export" href="/api/schedule.csv" download>Download schedule CSV</a></section>
+      <section class="stats" aria-label="Workspace schedule counts">
+        <article><div class="label">Due in 30 days</div><div class="number" id="agenda-soon">0</div></article><article><div class="label">Notices to check</div><div class="number" id="agenda-notices">0</div></article><article><div class="label">Web observations to review</div><div class="number" id="agenda-observations">0</div></article>
+      </section>
+      <div class="agenda-grid"><section class="panel"><header><div><h2>Tracked milestones</h2><p>Current values, ordered by time. Includes the guided sandbox when enabled.</p></div><label class="compact-label">Window <select id="agenda-window"><option value="all">All tracked</option><option value="upcoming">Next 30 days</option><option value="past">Past</option></select></label></header><div id="agenda-dates"></div></section>
+      <section class="panel"><header><div><h2>Recent confirmed changes</h2><p>Only signed changes that actually committed.</p></div></header><div id="agenda-changes"></div></section></div>
+      <p id="agenda-error" class="hint" role="alert" hidden></p>
+    </div>
     <div id="project-view" hidden>
       <section class="intro"><div><div class="eyebrow" id="mode"></div><h1 id="title"></h1><p id="summary">Deadline monitoring and decision history.</p></div><button type="button" class="outline" id="submit-open">Submit notice</button></section>
       <div id="paused" class="notice" aria-labelledby="agent-state" hidden><p><strong>Project stopped.</strong> No more deadline changes. Existing decisions and evidence remain readable.</p><button type="button" id="recover" class="outline" hidden>Authorize restart</button></div>
@@ -100,8 +110,12 @@
 <p class="form-error" id="watch-form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="outline" id="watch-cancel">Cancel</button><button type="submit" class="primary">Enable read-only watch</button></div></form></dialog>
 <dialog id="review-dialog" aria-labelledby="review-title"><form id="review-form"><div class="dialog-head"><h2 id="review-title">Close review</h2></div><p class="hint">The original notice and trace are retained. Closing only removes it from active review; the note cannot be edited later.</p>
 <label>Outcome<select name="outcome"><option value="recorded">Record findings and archive</option><option value="dismissed">Dismiss and archive</option></select></label>
-<label>Note (optional)<textarea name="note" rows="2" maxlength="700"></textarea></label><label>Supplemental evidence (optional)<textarea name="evidence" rows="3" maxlength="2000"></textarea></label>
+<label>Note (optional)<textarea name="note" rows="2" maxlength="700"></textarea></label><label id="review-more">Supplemental evidence (optional)<textarea name="evidence" rows="3" maxlength="2000"></textarea></label>
 <p class="form-error" id="review-form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="outline" id="review-cancel">Cancel</button><button type="submit" class="primary">Archive review</button></div></form></dialog>
 <dialog id="snapshot-dialog" aria-labelledby="snapshot-title"><div class="dialog-head"><h2 id="snapshot-title">Public evidence</h2><button class="outline" id="snapshot-close" type="button">Close</button></div><p class="hint" id="snapshot-meta"></p><pre id="snapshot-text" tabindex="0"></pre></dialog>
+<dialog id="advance-dialog" aria-labelledby="advance-title"><form id="advance-form"><div class="dialog-head"><h2 id="advance-title">Authorize one earlier revision</h2></div><p class="hint" id="advance-label"></p><p class="hint">Applies to this exact milestone and current revision. Maximum seven days earlier, one successful change, and only from a newly issued, signed notice. Re-signing identical held text does not replay it. Stopping or revoking permission cancels the grant.</p>
+<label>Grant duration<select name="ttl"><option value="900">15 minutes</option><option value="3600" selected>1 hour</option><option value="21600">6 hours</option><option value="86400">24 hours</option></select></label>
+<label class="check"><input type="checkbox" required>I authorize one earlier revision within these limits.</label>
+<p id="advance-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button id="advance-cancel" type="button" class="outline">Cancel</button><button type="submit" class="primary">Authorize one advance</button></div></form></dialog>
 </body>
 </html>
