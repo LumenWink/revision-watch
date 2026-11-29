@@ -1,5 +1,10 @@
 # Local console architecture
 
+> **V9 strict console:** source-only authenticated notices can produce read-only candidates;
+> live writes also require independent finality and a matching already-effective operator-verified
+> decision. See [V9 review-first scope](V9-REVIEW-FIRST.md). Older examples below are historical where they differ.
+
+
 **Flow:** operator browser or local publisher → numeric loopback API or publisher CLI → SQLite
 intake → separate bounded worker → authenticated scope and date checks → local semantic verdict →
 permission and state checks inside the final write transaction → audit and evidence.

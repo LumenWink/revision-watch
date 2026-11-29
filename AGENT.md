@@ -1,5 +1,10 @@
 # Agent design
 
+> **V9 strict console:** source-only authenticated notices can produce read-only candidates;
+> live writes also require independent finality and a matching already-effective operator-verified
+> decision. See [V9 review-first scope](docs/V9-REVIEW-FIRST.md). Older examples below are historical where they differ.
+
+
 **Research & Study.** Maintain one authorized submission deadline in an auditable local registry.
 
 1. A single supervisor watches a bounded local inbox. The operator enrolls the fixture publisher outside the workspace. In strict mode, a MAC validates origin under the configured key, exact bytes, declared purpose and expiry. The body cannot confer publisher identity, operation scope or purpose. The phrase “publisher proof” does not mean public identity or truth.

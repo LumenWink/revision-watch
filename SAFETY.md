@@ -1,5 +1,10 @@
 # Safety and operator control
 
+> **V9 strict console:** source-only authenticated notices can produce read-only candidates;
+> live writes also require independent finality and a matching already-effective operator-verified
+> decision. See [V9 review-first scope](docs/V9-REVIEW-FIRST.md). Older examples below are historical where they differ.
+
+
 | Boundary | Enforcement and verification |
 |---|---|
 | Source and exact content | Strict intake verifies a MAC bound to the configured publisher, purpose, expiration and body. A digest links evidence to a replay. An unsigned copy cannot reserve the authenticated duplicate identity. This is a shared-key trust contract, not a public identity service or factual accuracy proof. |

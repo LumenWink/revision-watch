@@ -1,5 +1,10 @@
 # Release scope and tradeoffs
 
+> **V9 strict console:** source-only authenticated notices can produce read-only candidates;
+> live writes also require independent finality and a matching already-effective operator-verified
+> decision. See [V9 review-first scope](V9-REVIEW-FIRST.md). Older examples below are historical where they differ.
+
+
 | Area | Delivered | Limit |
 | --- | --- | --- |
 | First use | Optional example on the real local queue and database; ordinary projects start write-disabled. | Linux x86_64 independently observed only. |
