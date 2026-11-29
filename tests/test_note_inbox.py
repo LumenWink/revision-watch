@@ -20,6 +20,7 @@ class NoteInboxTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.s=Store(Path(self.tmp.name)/"state")
+        self.s.enable_strict_review_preview()
         self.addCleanup(lambda: self.s.close())
         self.p=self.s.create({"name":"Study","source":"Local research",
                               "fields":[{"label":"Entry","baseline":"2027-01-11T10:00:00Z"}]})
