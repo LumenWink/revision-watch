@@ -111,3 +111,20 @@ class ApprovalTests(unittest.TestCase):
             self.s.export_approval(self.pid,"f"*32)
         self.assertEqual(self.s.ingest(self.pid,self.f,self.dual(self.notice()))["reason"],
                          "independent_approval_required")
+
+    def test_fully_enrolled_model_hold_retains_candidate_not_write(self):
+        r=self.actual_approval()
+        notice=self.notice()
+        accepted=self.s.ingest(self.pid,self.f,self.dual(notice))
+        job=self.s._claim()
+        with patch("semantic_review.classify",return_value=("HOLD",0)):
+            self.s._run(job)
+        item=self.s.review_queue(self.pid)["items"][0]
+        self.assertEqual(item["run"],accepted["run"])
+        self.assertEqual(item["candidate"]["proposed"],self.new)
+        self.assertEqual(item["candidate"]["model_verdict"],"HOLD")
+        self.assertEqual(item["evidence"],notice.splitlines()[1])
+        self.assertEqual(self.s.detail(self.pid)["changes"],[])
+        with self.s.db() as db:
+            self.assertIsNone(db.execute("SELECT consumed_run FROM approval_evidence WHERE id=?",
+                                         (r["id"],)).fetchone()[0])

@@ -952,6 +952,12 @@ class Store:
             return self._finish(j,readonly_reason,line=line.line,
                                 candidate={"old":line.old.isoformat(),"proposed":line.new.isoformat(),
                                            "model_verdict":verdict})
+        if verdict == "HOLD" and p["mode"]=="strict":
+            # Keep bounded evidence from the exact deterministic scope for the
+            # reviewer, not an operative determination or permission to retry.
+            return self._finish(j, verdict, line=line.line,
+                                candidate={"old":line.old.isoformat(),"proposed":line.new.isoformat(),
+                                           "model_verdict":verdict})
         if verdict != "ALLOW":
             return self._finish(j, verdict, line=line.line)
         return self._finish(j, verdict, old=f["current"], new=line.new.isoformat(), line=line.line,
