@@ -7,6 +7,8 @@ import time
 import uuid
 
 MAX_DOCUMENT=8000
+MAX_ACTIVE=500
+MAX_HISTORY=5000
 REF=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}")
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS approval_evidence(
@@ -16,6 +18,9 @@ CREATE TABLE IF NOT EXISTS approval_evidence(
  revision INTEGER NOT NULL, effective INTEGER NOT NULL, expires INTEGER NOT NULL,
  registered INTEGER NOT NULL, revoked INTEGER, consumed_run TEXT REFERENCES jobs(id),
  UNIQUE(project,reference));
+CREATE TABLE IF NOT EXISTS archived_approvals(
+ approval_id TEXT PRIMARY KEY REFERENCES approval_evidence(id),
+ archived INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS approval_admissions(
  run TEXT PRIMARY KEY REFERENCES jobs(id), approval_id TEXT NOT NULL REFERENCES approval_evidence(id));
 CREATE TABLE IF NOT EXISTS review_candidates(
@@ -61,8 +66,12 @@ def ingest(db,p,f,*,reference,document,old,new,revision,effective_at,expires_at,
     except (KeyError,ValueError,TypeError,RecursionError) as exc:
         raise ValueError("Independent decision artifact does not match the adopted, effective, exact revision.") from exc
     digest=sha256(document).hexdigest()
-    if db.execute("SELECT count(*) FROM approval_evidence WHERE project=?",(p["id"],)).fetchone()[0]>=500:
-        raise RuntimeError("Approval history limit reached.")
+    if db.execute("SELECT count(*) FROM approval_evidence WHERE project=?",(p["id"],)).fetchone()[0]>=MAX_HISTORY:
+        raise RuntimeError("Approval history limit reached; existing evidence has been retained.")
+    active=db.execute("""SELECT count(*) FROM approval_evidence a WHERE a.project=?
+        AND NOT EXISTS (SELECT 1 FROM archived_approvals h WHERE h.approval_id=a.id)""",(p["id"],)).fetchone()[0]
+    if active>=MAX_ACTIVE:
+        raise RuntimeError("Approval inbox limit reached; archive terminal approvals from the operator CLI.")
     if db.execute("SELECT 1 FROM approval_evidence WHERE project=? AND (reference=? OR digest=?)",
                   (p["id"],reference,digest)).fetchone():
         raise ValueError("This decision reference or artifact is already registered.")
@@ -74,9 +83,10 @@ def ingest(db,p,f,*,reference,document,old,new,revision,effective_at,expires_at,
 
 
 def match(db,p,f,old,new,notice_digest,*,now):
-    rows=db.execute("""SELECT id, digest, new FROM approval_evidence WHERE project=? AND field=? AND
+    rows=db.execute("""SELECT id, digest, new FROM approval_evidence a WHERE project=? AND field=? AND
         revision=? AND old=? AND effective<=? AND expires>? AND revoked IS NULL
-        AND consumed_run IS NULL LIMIT 2""",
+        AND consumed_run IS NULL AND NOT EXISTS
+        (SELECT 1 FROM archived_approvals h WHERE h.approval_id=a.id) LIMIT 2""",
         (p["id"],f["id"],f["revision"],old,now,now)).fetchall()
     if not rows:
         return None,"independent_approval_required"
@@ -98,3 +108,20 @@ def candidate(db,run):
     row=db.execute("SELECT old,proposed,source_line,model_verdict FROM review_candidates WHERE run=?",
                    (run,)).fetchone()
     return dict(row) if row else None
+
+
+def archive_terminal(db, project, *, now):
+    """Archive without deleting evidence or giving historical records a restore path.
+
+    Expired records are explicitly retired as well, so clock rollback and a
+    V9 read of the same SQLite file cannot make them effective again.
+    """
+    rows=db.execute("""SELECT a.id,a.field,a.revoked,a.consumed_run FROM approval_evidence a
+        WHERE a.project=? AND (a.revoked IS NOT NULL OR a.consumed_run IS NOT NULL OR a.expires<=?)
+        AND NOT EXISTS (SELECT 1 FROM archived_approvals h WHERE h.approval_id=a.id)
+        ORDER BY a.id""", (project,now)).fetchall()
+    for row in rows:
+        if row["revoked"] is None and row["consumed_run"] is None:
+            db.execute("UPDATE approval_evidence SET revoked=? WHERE id=?",(now,row["id"]))
+        db.execute("INSERT INTO archived_approvals VALUES(?,?)",(row["id"],now))
+    return rows

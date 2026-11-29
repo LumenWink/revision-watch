@@ -73,3 +73,28 @@ class ApprovalTests(unittest.TestCase):
         self.s._finish(job,"ALLOW",old=self.old,new=self.new,line=2,expires=self.now+200)
         self.assertEqual(self.row(job["id"])["state"],"cancelled")
         self.assertEqual(self.s.detail(self.pid)["changes"],[])
+
+    def test_terminal_history_capacity_and_duplicate_reservations(self):
+        import approval
+        with patch("approval.MAX_ACTIVE", 2):
+            active=self.actual_approval(reference="minutes/current")
+            terminal=self.actual_approval(reference="minutes/terminal",now=self.now,lifetime=2)
+            with self.assertRaisesRegex(RuntimeError,"inbox limit"):
+                self.actual_approval(reference="minutes/next")
+            with patch("time.time",return_value=self.now+3):
+                self.assertEqual(self.s.archive_approvals(self.pid),1)
+                self.assertEqual(self.s.archive_approvals(self.pid),0)
+            with self.s.db() as db:
+                past=db.execute("""SELECT a.*,h.archived FROM approval_evidence a
+                    LEFT JOIN archived_approvals h ON h.approval_id=a.id WHERE a.id=?""",(terminal["id"],)).fetchone()
+                self.assertEqual(past["digest"],terminal["sha256"])
+                self.assertEqual(past["archived"],self.now+3)
+                p=self.s._project_row(db,self.pid)
+                f=self.s._select_field(db,self.pid,self.f)
+                # Even at a time before the archived record would have expired,
+                # it is no longer eligible, nor does it conflict with this one.
+                self.assertEqual(approval.match(db,p,f,self.old,self.new,"other",now=self.now)[0],active["id"])
+            with self.assertRaisesRegex(ValueError,"already registered"):
+                self.actual_approval(reference="minutes/terminal")
+            self.actual_approval(reference="minutes/next")
+        self.assertTrue(any(e["step"]=="independent_approval_archived" for e in self.s.detail(self.pid)["events"]))

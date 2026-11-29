@@ -360,6 +360,15 @@ class Store:
                 self._event(db,project,"independent_approval_revoked",
                             field_id=row["field"],approval_id=approval_id)
 
+    def archive_approvals(self, project):
+        with self.db() as db, self.write(db):
+            self._project_row(db,project)
+            rows=approval.archive_terminal(db,project,now=int(time.time()))
+            for row in rows:
+                self._event(db,project,"independent_approval_archived",
+                            approval_id=row["id"],field_id=row["field"])
+            return len(rows)
+
     def create(self, spec):
         with self.db() as db, self.write(db):
             self._ensure_unpaused(db)
@@ -1028,6 +1037,11 @@ def main():
     remove=commands.add_parser("revoke-approval")
     remove.add_argument("project")
     remove.add_argument("approval_id")
+    imported=commands.add_parser("import-approval")
+    imported.add_argument("project")
+    imported.add_argument("approval_file")
+    archive=commands.add_parser("archive-approvals")
+    archive.add_argument("project")
     parse = parser.parse_args()
     try:
         if parse.command == "worker":
@@ -1035,6 +1049,21 @@ def main():
             if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parse.parent_pid:
                 return 125
             Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop()
+        elif parse.command=="archive-approvals":
+            print(json.dumps({"archived":Store(parse.root).archive_approvals(parse.project)}))
+        elif parse.command=="import-approval":
+            # Only a trusted local operator can call this, after authenticating
+            # the original decision through their independently enrolled source.
+            document=finality.read_private_file(parse.approval_file,approval.MAX_DOCUMENT)
+            try:
+                artifact=json.loads(document)
+                if not isinstance(artifact,dict) or artifact.get("project")!=parse.project:
+                    raise ValueError
+                field=artifact["field"]
+                details={k:artifact[k] for k in ("reference","old","new","revision","effective_at","expires_at")}
+            except (ValueError,KeyError,RecursionError) as exc:
+                raise ValueError("Approval artifact must identify this exact project and include its full decision fields.") from exc
+            print(json.dumps(Store(parse.root).register_approval(parse.project,field,document=document,**details)))
         elif parse.command in ("record-approval","revoke-approval"):
             store=Store(parse.root)
             if parse.command=="record-approval":
