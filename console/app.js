@@ -7,7 +7,7 @@ const fieldID = f => f.id || f.field_id;
 const held = d => (d.pending||[]).filter(x=>!["queued","processing","cancelling"].includes(x.state));
 const fmt = value => value ? String(value).replace("T"," · ") : "—";
 const human = value => String(value || "").replace(/[_-]/g," ").replace(/^./,x=>x.toUpperCase());
-const stopHint="Old queued notices are not replayed. Clear the stop, then enable fresh intake in Settings.";
+const stopHint="Old queued notices are not replayed. Clear the stop, then re-enable signed intake and public sources separately.";
 const reasons={
   source_authentication_required:["No publisher signature","Find the official source, then import a fresh notice signed by the enrolled publisher. Pasting text cannot authorize a change."],
   nonoperative_notice_context:["Not an operative notice","Wait for the actual published decision. A signed draft or rehearsal cannot change the deadline."],
@@ -54,7 +54,7 @@ function setSection(key) {
     $(b.dataset.section).hidden=!selected;
   }
 }
-for(const b of document.querySelectorAll("[data-section]"))b.addEventListener("click",()=>setSection(b.dataset.section));
+for(const b of document.querySelectorAll("[data-section]"))b.addEventListener("click",()=>{setSection(b.dataset.section);void loadPanels();});
 for(const b of document.querySelectorAll("[data-close]"))b.addEventListener("click",()=>$(b.dataset.close).close());
 async function api(path,method="GET",body={}) {
   const options={method,cache:"no-store",mode:"same-origin",signal:AbortSignal.timeout(10000)};
@@ -85,7 +85,7 @@ function changed(key,value,render) {
   const stamp=JSON.stringify(value);
   if(v.keys[key]!==stamp){v.keys[key]=stamp;render();}
 }
-function pick(id) {v.epoch++;v.id=id;v.detail=null;v.keys={};setSection("overview");say("");render();void refresh();}
+function pick(id) {v.epoch++;v.id=id;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;setSection("overview");say("");render();void refresh();}
 function render() {
   changed("projects",[v.id,v.projects.map(p=>[p.id,p.name,p.paused])],()=>{
     $("projects").replaceChildren(...v.projects.map(p=>{
@@ -116,7 +116,7 @@ function render() {
   $("recover").disabled=v.busy||!!p.busy;
   $("submit-open").disabled=v.busy||p.paused;
   $("field-count").textContent=fields.length;
-  $("pending-count").textContent=held(d).length;
+  $("pending-count").textContent=d.review_count??held(d).length;
   $("agent-state").textContent=p.paused?"Stopped":p.busy?"Processing":(p.enabled===false?"Disabled":d.worker_status==="exited"?"Worker offline":d.model_ready?"Listening":"Model unavailable");
   $("agent-hint").textContent=p.paused?"Stop persists after restart":(!p.enabled?"Enable in Settings to admit signed notices":d.queue_count?d.queue_count+" queued":d.worker_status==="exited"?"Restart the local service":d.model_ready?"Watching the local notice queue":"Run the Linux setup, then restart");
   const last=(d.events||[]).find(x=>["queued","started","model_started","model_result","hold","cancelled","committed"].includes(x.step));
@@ -146,16 +146,6 @@ function render() {
     n.firstElementChild.append(info);
     return n;
   }),"No changes yet. An issued, signed notice can create the first revision."));
-  changed("pending",d.pending,()=>list("pending",held(d).map(x=>{
-    const [label,guide]=reasonFor(x.reason);
-    const n=row(label,[x.field_label||x.label,x.field&&human(x.field)].filter(Boolean).join(" · "),badge(human(x.state||"held"),"neutral"));
-    const left=n.firstElementChild;
-    left.append(el("p",guide,"resolution"));
-    const trace=el("details",null,"receipt");
-    trace.append(el("summary","View trace reference"),el("p",[x.sha256||x.digest,x.run].filter(Boolean).join(" · "),"mono"));
-    left.append(trace);
-    return n;
-  }),"No notices need review. Unsigned, uncertain or rejected notices appear here."));
   changed("events",d.events,()=>list("events",(d.events||[]).map(x=>{
     const step=x.step||x.event||x.state;
     const words={console_stop_accepted:"Workspace stop accepted",model_started:"Local model started",model_result:"Local model returned",policy:"Scope and date check",started:"Notice processing started",queued:"Signed notice queued",committed:"Deadline updated",stop_accepted:"Project stop accepted"};
@@ -202,7 +192,7 @@ async function refresh(force=false) {
     v.detail=detail;
     $("connection").textContent="Local";
     $("connection").className="badge";
-    render();
+    render();void loadPanels();
   }catch(e){
     if(epoch!==v.epoch)return;
     $("connection").textContent="Disconnected";
@@ -372,4 +362,112 @@ $("restart-form").addEventListener("submit",e=>{
     void action("recover",{},"Stop cleared. Enable project processing in Settings to accept new authenticated notices.","restart-error","restart");
   }
 });
-void refresh();window.setInterval(()=>{if(!document.hidden)void refresh();},650);
+
+
+const panelPage={review:0,sources:0}; let panelSeq=0, selectedReview=null;
+const watchNames={baseline_saved:"Baseline saved",needs_review_possible_match:"Needs review · possible deadline match",needs_review_no_clear_match:"Needs review · no clear match",needs_review_model_unavailable:"Needs review · model inconclusive or unavailable",unchanged_visible_text:"No visible text change",snapshot_limit:"Evidence limit reached",source_or_content_rejected:"Source or content rejected",network_unavailable:"Source unreachable",redirect_blocked:"Redirect not followed",operator_stop:"Stopped by operator"};
+const watchLabel = x => watchNames[x] || human(x);
+function openReview(x){
+  selectedReview={id:v.id,run:x.run};
+  $("review-form").reset();
+  say("",false,"review-form-error");
+  $("review-dialog").showModal();
+}
+function renderReview(data){
+  $("review-meta").textContent=(data.total?((data.offset+1)+"–"+Math.min(data.offset+data.limit,data.total)+" of "+data.total):"No matching notices")+" · "+data.active_count+"/"+data.active_limit+" active slots used.";
+  $("review-prev").disabled=data.offset===0;
+  $("review-next").disabled=data.offset+data.limit>=data.total;
+  list("pending",data.items.map(x=>{
+    const [title,guide]=reasonFor(x.reason);
+    const b=button("Close review",()=>openReview(x)); b.disabled=v.console.paused;
+    const n=row(title,[x.label,human(x.field),x.created_at].filter(Boolean).join(" · "),
+         x.review_status==="active"?b:badge(x.review_status==="recorded"?"Findings archived":"Dismissed","neutral"));
+    const left=n.firstElementChild;
+    left.append(el("p",guide,"resolution"));
+    const trace=el("details",null,"receipt");
+    trace.append(el("summary","View evidence and trace"));
+    if(x.evidence)trace.append(el("blockquote",x.evidence+(x.evidence_truncated?" …":"")));
+    trace.append(el("p","SHA-256: "+x.sha256,"mono"),el("p","Trace: "+x.run,"mono"));
+    if(x.note)trace.append(el("p","Review note: "+x.note));
+    if(x.supplemental_evidence)trace.append(el("p","Supplemental evidence: "+x.supplemental_evidence));
+    if(x.closed_at)trace.append(el("p","Archived: "+x.closed_at));
+    left.append(trace);
+    return n;
+  }),"No notices in this view.");
+}
+async function loadPanels(){
+  const id=v.id, tab=v.section;
+  if(!id||!["review","sources"].includes(tab)||document.hidden)return;
+  const seq=++panelSeq;
+  const q=tab==="review"?new URLSearchParams({status:$("review-filter").elements.status.value,
+    query:$("review-filter").elements.query.value,offset:panelPage.review,limit:25}):
+    new URLSearchParams({offset:panelPage.sources});
+  try{
+    const data=await api("/projects/"+id+"/"+tab+"?"+q);
+    if(v.id!==id||v.section!==tab||seq!==panelSeq)return;
+    if(tab==="review"){
+      if(!data.items.length&&panelPage.review>0&&data.offset>=data.total){panelPage.review=0;void loadPanels();return;}
+      changed("review-page",[data,v.console.paused],()=>renderReview(data));
+    }else{
+      changed("watch-page",[data,!!project()?.paused],()=>renderWatches(data));
+    }
+  }catch(e){
+    if(v.id===id&&v.section===tab&&seq===panelSeq)
+      tab==="review"?$("review-meta").textContent=e.message:say(e.message,true,"watch-error");
+  }
+}
+function renderWatches(data){
+  const p=project();
+  $("watch-add").disabled=!!(p?.paused||v.console.paused||data.sources.length>=3);
+  $("watch-prev").disabled=panelPage.sources===0;
+  $("watch-next").disabled=!data.more;
+  list("watch-sources",data.sources.map(x=>{
+    const b=button(x.enabled?"Pause":"Enable",async()=>{
+      try{await api("/projects/"+p.id+"/source-state","POST",{source_id:x.id,enabled:!x.enabled});say("",false,"watch-error");await loadPanels();}
+      catch(e){say(e.message,true,"watch-error");}
+    });
+    b.disabled=!!(p?.paused||v.console.paused||["fetching","cancelling"].includes(x.state)||x.code==="snapshot_limit");
+    return row(x.url,[human(x.state),watchLabel(x.code), "Every "+(x.seconds/60)+" min",
+       x.checked&&("Last started "+new Date(x.checked*1000).toLocaleString())].filter(Boolean).join(" · "),b);
+  }),"No public sources configured for this project.");
+  list("watch-items",data.items.map(x=>{
+    const n=row(watchLabel(x.decision),x.url+" · "+new Date(x.fetched*1000).toLocaleString(),
+      button("Open evidence",()=>void openSnapshot(x.seq)));
+    const info=el("details",null,"receipt");
+    info.append(el("summary","View changed excerpt"),el("blockquote",x.excerpt),el("p","SHA-256: "+x.sha,"mono"));
+    n.firstElementChild.append(info);
+    return n;
+  }),"No source evidence yet.");
+}
+async function openSnapshot(seq){
+  const id=v.id;
+  try{
+    const data=await api("/projects/"+id+"/snapshot?seq="+seq);
+    if(id!==v.id)return;
+    $("snapshot-meta").textContent=data.url+" · "+new Date(data.fetched*1000).toLocaleString()+" · SHA-256 "+data.sha256;
+    $("snapshot-text").textContent=data.text;
+    $("snapshot-dialog").showModal();
+  }catch(e){say(e.message,true,"watch-error");}
+}
+$("review-filter").addEventListener("submit",e=>{e.preventDefault();panelPage.review=0;void loadPanels();});
+$("review-filter").elements.status.addEventListener("change",()=>{panelPage.review=0;void loadPanels();});
+$("review-prev").addEventListener("click",()=>{panelPage.review=Math.max(0,panelPage.review-25);void loadPanels();});
+$("review-next").addEventListener("click",()=>{panelPage.review+=25;void loadPanels();});
+$("watch-prev").addEventListener("click",()=>{panelPage.sources=Math.max(0,panelPage.sources-20);void loadPanels();});
+$("watch-next").addEventListener("click",()=>{panelPage.sources+=20;void loadPanels();});
+$("snapshot-close").addEventListener("click",()=>$("snapshot-dialog").close());
+$("review-cancel").addEventListener("click",()=>$("review-dialog").close());
+$("watch-cancel").addEventListener("click",()=>$("watch-dialog").close());
+$("watch-add").addEventListener("click",()=>{$("watch-form").reset();say("",false,"watch-form-error");$("watch-dialog").showModal();});
+$("watch-form").addEventListener("submit",async e=>{
+  e.preventDefault();const f=e.currentTarget;
+  await mutate("/projects/"+v.id+"/sources","POST",{url:f.elements.url.value,seconds:Number(f.elements.seconds.value)},
+    "Read-only source enabled.","watch-form-error","watch-dialog");
+});
+$("review-form").addEventListener("submit",async e=>{
+  e.preventDefault();const f=e.currentTarget, x=selectedReview;
+  if(!x||x.id!==v.id)return;
+  await mutate("/projects/"+x.id+"/review","POST",{run:x.run,outcome:f.elements.outcome.value,note:f.elements.note.value,supplemental_evidence:f.elements.evidence.value},
+    "Review archived. Deadline and permission unchanged.","review-form-error","review-dialog");
+});
+void refresh();window.setInterval(()=>{if(!document.hidden)void refresh();},1000);

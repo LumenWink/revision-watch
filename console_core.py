@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import review_queue
 import signal
 import sqlite3
 import stat
@@ -19,6 +20,7 @@ import uuid
 
 from agent import ask_model, one_supervisor, process_group_exited
 from policy import Authorization, KEY, MAX_SOURCE_BYTES, MOVE, mentions, review, timestamp
+import watch_service
 from source_trust import INFORMATIONAL, ISSUED_REVISION, MAX_HEADER_BYTES, seal, unseal
 try:
     from natural_dates import normalize_notice
@@ -32,6 +34,8 @@ ID = re.compile(r"[0-9a-f]{32}")
 MAX_FIELDS = 5
 MAX_PROJECTS = 50
 MAX_JOBS = 500
+MAX_PROJECT_HISTORY = 5000
+MAX_WORKSPACE_HISTORY = 20000
 POLL_INTERVAL = 0.2
 GENERAL_SYSTEM = ("Classify this notice. Output ALLOW only if it announces a final deadline "
                   "extension already issued by the publisher. Output HOLD for examples, drafts, "
@@ -108,6 +112,8 @@ class Store:
                   seq INTEGER PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
                   run TEXT, step TEXT NOT NULL, stamp INTEGER NOT NULL, details TEXT NOT NULL);
                 """)
+                review_queue.install(db)
+                db.executescript(watch_service.SCHEMA)
         if start_worker:
             self.start_worker()
 
@@ -241,7 +247,7 @@ class Store:
             "enabled": bool(p["enabled"]), "paused": bool(p["paused"]), "fields": fields,
             **{k: field[k] for k in ("label", "baseline", "current", "revision")},
             "busy": bool(db.execute("SELECT 1 FROM jobs WHERE project=? AND state IN ('processing','cancelling')",
-                                    (p["id"],)).fetchone()),
+                                    (p["id"],)).fetchone() or db.execute("SELECT 1 FROM watches WHERE project=? AND ticket IS NOT NULL",(p["id"],)).fetchone()),
         }
 
     def list_projects(self):
@@ -257,7 +263,7 @@ class Store:
         return {
             "paused": self._console_paused(db),
             "busy": bool(db.execute("SELECT 1 FROM jobs WHERE state IN ('processing','cancelling') "
-                                    "LIMIT 1").fetchone()),
+                                    "LIMIT 1").fetchone() or db.execute("SELECT 1 FROM watches WHERE ticket IS NOT NULL LIMIT 1").fetchone()),
         }
 
     def console_state(self):
@@ -354,6 +360,7 @@ class Store:
             p = self._project_row(db, project)
             if not p["paused"]:
                 db.execute("UPDATE projects SET paused=1,epoch=epoch+1 WHERE id=?", (project,))
+                watch_service.stop_for(db, project)
                 count = self._quarantine(db, project, "project_stopped")
                 self._event(db, project, "stop_accepted", quarantined_or_cancelling=count,
                             monotonic_ns=time.monotonic_ns())
@@ -367,6 +374,7 @@ class Store:
                 db.execute("UPDATE projects SET paused=1,enabled=0,epoch=epoch+1")
                 accepted = time.monotonic_ns()
                 for project in projects:
+                    watch_service.stop_for(db, project["id"])
                     count = self._quarantine(db, project["id"], "console_stopped")
                     self._event(db, project["id"], "console_stop_accepted",
                                 quarantined_or_cancelling=count, monotonic_ns=accepted)
@@ -392,15 +400,37 @@ class Store:
             p = self._project_row(db, project)
             if not p["paused"]:
                 raise RuntimeError("Project is not stopped.")
-            if db.execute("SELECT 1 FROM jobs WHERE project=? AND state='cancelling'", (project,)).fetchone():
+            if (db.execute("SELECT 1 FROM jobs WHERE project=? AND state='cancelling'", (project,)).fetchone()
+                    or db.execute("SELECT 1 FROM watches WHERE project=? AND ticket IS NOT NULL", (project,)).fetchone()):
                 raise RuntimeError("Wait for worker exit confirmation before recovery.")
             db.execute("UPDATE projects SET paused=0,enabled=0,epoch=epoch+1 WHERE id=?", (project,))
             self._event(db, project, "recovered", reason="previous_queue_kept_quarantined_reauthorize_new_notices")
             return self._public(db, self._project_row(db, project))
 
     def _capacity(self, db, project):
-        if db.execute("SELECT count(*) FROM jobs WHERE project=?", (project,)).fetchone()[0] >= MAX_JOBS:
-            raise RuntimeError("Project has reached the local evidence retention limit.")
+        if (db.execute("SELECT count(*) FROM jobs WHERE project=?", (project,)).fetchone()[0] >= MAX_PROJECT_HISTORY
+                or db.execute("SELECT count(*) FROM jobs").fetchone()[0] >= MAX_WORKSPACE_HISTORY):
+            raise RuntimeError("History safety limit reached. Preserve this workspace and start a new one; history was not deleted.")
+        if review_queue.counters(db, project)[0] >= MAX_JOBS:
+            raise RuntimeError("Project has reached the 500 active-notice limit. Close a pending review to free a slot.")
+
+    def review_queue(self, project, *, status="active", query="", offset=0, limit=25):
+        with self.db() as db:
+            db.execute("BEGIN")
+            self._project_row(db, project)
+            return review_queue.select(db, project, status=status, query=query, offset=offset,
+                                       limit=limit, active_limit=MAX_JOBS)
+
+    def resolve_review(self, project, run, outcome, note="", supplemental_evidence=""):
+        identifier(run)
+        with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
+            self._project_row(db, project)
+            receipt, created = review_queue.resolve(db, project, run, outcome, note, supplemental_evidence)
+            if created:
+                self._event(db, project, "review_closed", run, outcome=outcome,
+                            authorization_unchanged=True, review_only=True)
+            return receipt
 
     def submit(self, project, text, field_id=None):
         if not isinstance(text, str) or not text.strip():
@@ -436,7 +466,6 @@ class Store:
             self._ensure_unpaused(db)
             p = self._project_row(db, project)
             f = self._select_field(db, project, field_id)
-            self._capacity(db, project)
             notice = unseal(envelope, self._key(project), self._source_binding(p, f))
             body = notice.body
             reason = notice.reason
@@ -461,6 +490,7 @@ class Store:
                     self._event(db, project, "duplicate_ignored", previous["id"], field_id=f["id"])
                     return {"id": previous["id"], "run": previous["id"], "state": previous["state"],
                             "reason": "duplicate_ignored", "sha256":digest}
+            self._capacity(db, project)
             jid = uuid.uuid4().hex
             state = "queued" if authorized_candidate else "held"
             db.execute("INSERT INTO jobs(id,project,field,state,reason,submit_kind,envelope,digest,raw_text,epoch,created) "
@@ -504,8 +534,15 @@ class Store:
             fields = {f["id"]: f for f in self._fields(db, project)}
             changes = []
             pending = []
-            for row in db.execute("SELECT id,field,state,reason,digest,raw_text,evidence_line,previous,updated,"
-                                  "revision FROM jobs WHERE project=? ORDER BY created DESC LIMIT 120", (project,)):
+            recent = (
+                "SELECT id,field,state,reason,digest,raw_text,evidence_line,previous,updated,"
+                "revision FROM jobs WHERE project=? AND state {} 'committed' {} ORDER BY created DESC LIMIT 120"
+            )
+            changed = db.execute(recent.format("=", ""), (project,)).fetchall()
+            uncommitted = db.execute(recent.format(
+                "!=", "AND NOT EXISTS(SELECT 1 FROM review_resolutions r WHERE r.run=jobs.id)"),
+                (project,)).fetchall()
+            for row in changed + uncommitted:
                 evidence = None
                 line = row["evidence_line"]
                 if row["raw_text"] and line:
@@ -526,7 +563,9 @@ class Store:
                  **json.loads(row["details"])}
                 for row in db.execute("SELECT run,step,stamp,details FROM events WHERE project=? "
                                       "ORDER BY seq DESC LIMIT 80", (project,))]
+            active_count, review_count = review_queue.counters(db, project)
             return {"console":self._console_state(db),
+                    "active_count":active_count, "review_count":review_count, "active_limit":MAX_JOBS,
                     "project":self._public(db,p), "changes":changes, "pending":pending, "events":events,
                     "queue_count": db.execute("SELECT count(*) FROM jobs WHERE project=? AND state='queued'",
                                               (project,)).fetchone()[0],
@@ -671,10 +710,12 @@ class Store:
                 self._event(db,row["project"],"quarantined",row["id"],reason="worker_interrupted")
     def worker_loop(self):
         with one_supervisor(self.root):
+            watch_service.recover_interrupted(self)
             last_sweep = 0.0
             while True:
                 if time.monotonic() - last_sweep > 1:
                     self._reap_interrupted()
+                    watch_service.recover_interrupted(self)
                     last_sweep = time.monotonic()
                 if self.app_ready():
                     job = self._claim()
@@ -685,6 +726,8 @@ class Store:
                                 subprocess.SubprocessError):
                             self._finish(job, "model_or_worker_unavailable")
                         continue
+                if watch_service.tick(self):
+                    continue
                 time.sleep(POLL_INTERVAL)
 
     def make_envelope(self, project, field_id, text, ttl=300, purpose=ISSUED_REVISION):

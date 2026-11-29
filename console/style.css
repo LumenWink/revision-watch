@@ -56,3 +56,8 @@ form label:not(.check){display:grid;gap:4px;font-size:.8rem;font-weight:650;marg
 .row-sub{line-height:1.55}
 @media(max-width:700px){.empty{padding:19px 0 5px}.welcome-options{margin-top:20px}.rail-example{max-width:max-content}}
 @media(max-width:500px){.welcome-options{grid-template-columns:1fr;gap:8px}.welcome-options article{padding:13px}.receipt .mono{font-size:.68rem}}
+.filter-bar{border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(80px,.45fr) minmax(140px,1fr) auto;gap:12px;padding:0 16px;align-items:end}
+.filter-bar button{margin-bottom:12px}.filter-bar label{min-width:0}.panel #watch-error{color:var(--danger)}
+#snapshot-meta{overflow-wrap:anywhere;margin-top:8px}
+#snapshot-text{max-height:62vh;overflow:auto;background:var(--page);border:1px solid var(--line);padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.76rem}
+@media(max-width:490px){.filter-bar{grid-template-columns:1fr 1fr;gap:6px}.filter-bar button{justify-self:start}.panel-foot .actions{margin-top:5px}#sources .panel header{flex-wrap:wrap}}

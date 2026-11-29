@@ -13,6 +13,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, parse_qs
+import watch_service
 
 from policy import MAX_SOURCE_BYTES
 from source_trust import MAX_HEADER_BYTES
@@ -181,8 +183,25 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         if self.path == "/api/projects":
             self._json(200, {"projects": self._projects()})
             return
-        item = PROJECT_PATH.fullmatch(self.path)
-        if item and item[2] is None:
+        url = urlsplit(self.path)
+        item = PROJECT_PATH.fullmatch(url.path)
+        if item and item[2] in ("review","sources","snapshot"):
+            args = parse_qs(url.query, keep_blank_values=True, max_num_fields=4)
+            if any(len(v)!=1 for v in args.values()):
+                raise BadRequest(400, "Use one value per parameter.")
+            params = {k:v[0] for k,v in args.items()}
+            if item[2] == "sources" and set(params) <= {"offset"}:
+                self._json(200,watch_service.status(self.server.store,item[1],int(params.get("offset","0"))))
+            elif item[2] == "snapshot" and set(params) == {"seq"}:
+                self._json(200,watch_service.snapshot(self.server.store,item[1],int(params["seq"])))
+            elif item[2] == "review" and set(params) <= {"status","query","offset","limit"}:
+                self._json(200,self.server.store.review_queue(item[1],status=params.get("status","active"),
+                           query=params.get("query",""),offset=int(params.get("offset","0")),
+                           limit=int(params.get("limit","25"))))
+            else:
+                raise BadRequest(400,"Invalid query parameters.")
+            return
+        if item and item[2] is None and self.path == url.path:
             self._json(200, self.server.store.detail(item[1]))
             return
         static = ASSETS.get(self.path)
@@ -251,14 +270,28 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 raise BadRequest(400, "Project name must be text.")
             self._json(200, self._wrapped_project(fn(ident, spec)))
             return
-        if self.command != "POST" or action not in {"permissions", "submit", "signed", "sample", "stop", "recover"}:
+        if self.command != "POST" or action not in {"permissions", "submit", "signed", "sample", "stop", "recover", "review", "sources", "source-state"}:
             raise BadRequest(404, "Not found.")
         data = self._body()
         if "field_id" in data and (
             type(data["field_id"]) is not str or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", data["field_id"], re.ASCII)
         ):
             raise BadRequest(400, "Field identifier is invalid.")
-        if action == "permissions":
+        if action == "review":
+            exact_keys(data, {"run","outcome"}, {"note","supplemental_evidence"})
+            result = store.resolve_review(ident, data["run"], data["outcome"],
+                                          data.get("note",""),data.get("supplemental_evidence",""))
+        elif action == "sources":
+            exact_keys(data, {"url","seconds"})
+            watch_service.setup(store,ident,data["url"],data["seconds"])
+            result = watch_service.status(store,ident)
+        elif action == "source-state":
+            exact_keys(data, {"source_id","enabled"})
+            if not isinstance(data["source_id"],str):
+                raise BadRequest(400,"Invalid source.")
+            watch_service.enable(store,ident,data["source_id"],data["enabled"])
+            result = watch_service.status(store,ident)
+        elif action == "permissions":
             exact_keys(data, {"enabled"}, {"field_id"})
             if type(data["enabled"]) is not bool:
                 raise BadRequest(400, "The enabled field must be true or false.")

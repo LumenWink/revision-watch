@@ -157,7 +157,7 @@ def linux_worker_guard():
     return arm
 
 
-def ask_model(binary, model, text, stop, invoke, *, system_prompt=SYSTEM):
+def ask_model(binary, model, text, stop, invoke, *, system_prompt=SYSTEM, launcher=None):
     if stop():
         return "cancelled", None
     safe_text = text.replace("<|", "[|").replace("|>", "|]")
@@ -167,9 +167,11 @@ def ask_model(binary, model, text, stop, invoke, *, system_prompt=SYSTEM):
             "-n", "8", "--temp", "0", "--no-display-prompt", "--no-conversation", "--simple-io",
             "--no-warmup", "--grammar", 'root ::= "ALLOW" | "HOLD"', "-p", prompt]
     env = {"PATH": os.defpath, "LD_LIBRARY_PATH": str(binary.parent), "LC_ALL": "C.UTF-8"}
-    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, start_new_session=True, env=env,
-                            preexec_fn=linux_worker_guard())
+    opts = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                start_new_session=True, env=env, preexec_fn=linux_worker_guard())
+    proc = subprocess.Popen(argv, **opts) if launcher is None else launcher(argv, opts)
+    if proc is None:
+        return "cancelled", None
     try:
         invoke(proc.pid)
         end = time.monotonic() + 30
