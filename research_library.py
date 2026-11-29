@@ -123,9 +123,12 @@ def quarantine(db,project,reason):
     db.execute("""UPDATE library_documents SET state=CASE WHEN state='pending' THEN 'quarantined' ELSE 'cancelling' END,
                    reason=? WHERE project=? AND state IN ('pending','processing')""",(reason,project))
 
-def recover(store):
+def recover(store,*,through=None):
+    if through is None:
+        through=2**63-1
     with store.db() as db,store.write(db):
-        for rec in db.execute("SELECT id,project,pid FROM library_documents WHERE state IN ('pending','processing','cancelling')").fetchall():
+        for rec in db.execute("""SELECT id,project,pid FROM library_documents
+            WHERE state IN ('processing','cancelling') OR (state='pending' AND rowid<=?)""",(through,)).fetchall():
             alive=rec["pid"] is not None and not process_group_exited(rec["pid"])
             db.execute("UPDATE library_documents SET state=?,reason=?,pid=? WHERE id=?",
                        ("cancelling" if alive else "quarantined","research_worker_restarted",rec["pid"] if alive else None,rec["id"]))

@@ -94,3 +94,14 @@ class LibraryTests(unittest.TestCase):
             db.execute("DELETE FROM library_documents WHERE id=?",(i,))
         with self.s.db() as db, self.assertRaises(IntegrityError):
             db.execute("UPDATE library_documents SET body=X'30' WHERE id=?",(i,))
+
+    def test_recovery_cancels_only_inherited_pending_not_fresh_admissions(self):
+        old=self.submit("older.txt","Alder travel fund requires a short note.")
+        with self.s.db() as db:
+            frontier=db.execute("SELECT max(rowid) FROM library_documents").fetchone()[0]
+        new=self.submit("newer.txt","Alder travel fund requires a revised note.")
+        L.recover(self.s,through=frontier)
+        self.assertEqual(L.detail(self.s,self.p,old["id"])["state"],"quarantined")
+        self.assertEqual(L.detail(self.s,self.p,new["id"])["state"],"pending")
+        self.assertTrue(L.tick(self.s))
+        self.assertEqual(L.detail(self.s,self.p,new["id"])["state"],"ready")

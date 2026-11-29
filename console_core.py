@@ -159,8 +159,12 @@ class Store:
 
     def start_worker(self):
         if self.worker is None:
+            # Capture the append-only journal frontier before announcing the console.
+            # New requests accepted during child initialization are not inherited.
+            with self.db() as db:
+                last_library_row=db.execute("SELECT coalesce(max(rowid),0) FROM library_documents").fetchone()[0]
             argv = [sys.executable, str(HERE), "--root", str(self.root), "worker",
-                    "--parent-pid", str(os.getpid())]
+                    "--parent-pid", str(os.getpid()), "--library-restart-through", str(last_library_row)]
             if self.binary:
                 argv += ["--binary", str(self.binary)]
             if self.model:
@@ -1026,11 +1030,11 @@ class Store:
                 db.execute("UPDATE jobs SET state='quarantined',reason='worker_interrupted',"
                            "worker_pid=NULL,envelope=NULL WHERE id=?", (row["id"],))
                 self._event(db,row["project"],"quarantined",row["id"],reason="worker_interrupted")
-    def worker_loop(self):
+    def worker_loop(self, library_restart_through=None):
         with one_supervisor(self.root):
             watch_service.recover_interrupted(self)
             decision_feed.recover(self)
-            research_library.recover(self)
+            research_library.recover(self,through=library_restart_through)
             last_sweep = 0.0
             while True:
                 if time.monotonic() - last_sweep > 1:
@@ -1081,6 +1085,7 @@ def main():
     worker.add_argument("--binary", type=Path)
     worker.add_argument("--model", type=Path)
     worker.add_argument("--parent-pid", type=int, required=True)
+    worker.add_argument("--library-restart-through", type=int)
     publish = commands.add_parser("publish", help="Submit via the operator-controlled local publisher key")
     envelope = commands.add_parser("create-envelope", help="Write an enrolled publisher envelope to stdout; no enqueue")
     for command in (publish, envelope):
@@ -1139,7 +1144,8 @@ def main():
             libc = ctypes.CDLL(None)
             if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parse.parent_pid:
                 return 125
-            Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop()
+            Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop(
+                library_restart_through=parse.library_restart_through)
         elif parse.command in ("note-enable","note-disable","note-list"):
             store=Store(parse.root)
             operation={"note-enable":note_inbox.enable,"note-disable":note_inbox.disable,
