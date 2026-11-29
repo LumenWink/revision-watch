@@ -64,6 +64,8 @@ class OperativeContextTests(unittest.TestCase):
             "The change described below is included solely for historical reference.",
             "During our tabletop walkthrough, facilitators discuss the proposed output.",
             "These lines do not represent an actual calendar update.",
+            "What follows serves as a practice example for our editors.",
+            "The following is a mock copy for the exercise pack.",
         ):
             with self.subTest(prelude=prelude):
                 result = review(AUTH, SOURCE, prelude + "\n" + A)
