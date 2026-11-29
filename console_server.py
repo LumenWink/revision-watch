@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit, parse_qs
 import watch_service
 import workbench
+import approval_views
 
 from finality import MAX_HEADER_BYTES as FINALITY_HEADER_BYTES
 from policy import MAX_SOURCE_BYTES
@@ -196,6 +197,30 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         item = PROJECT_PATH.fullmatch(url.path)
+        if item and item[2] in ("approvals", "approval", "approval-match"):
+            token = self._one_header("X-Revision-CSRF")
+            if not token or not token.isascii() or not hmac.compare_digest(token, self.server.csrf):
+                raise BadRequest(403, "Open the local console to view approval records.")
+            if len(url.query)>1600 or re.search(r"%(?![0-9a-fA-F]{2})", url.query):
+                raise BadRequest(400, "Invalid approval query.")
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True,
+                            errors="strict", max_num_fields=4)
+            if any(len(v)!=1 for v in args.values()):
+                raise BadRequest(400, "Use one value per parameter.")
+            params = {k:v[0] for k,v in args.items()}
+            method, allowed = {
+                "approvals": (approval_views.browse, {"q","status","field","page"}),
+                "approval": (approval_views.record, {"id"}),
+                "approval-match": (approval_views.match_status, {"run"}),
+            }[item[2]]
+            if not set(params)<=allowed or item[2]!="approvals" and set(params)!=allowed:
+                raise BadRequest(400, "Invalid approval query.")
+            try:
+                view=method(self.server.store,item[1],**params)
+            except KeyError:
+                raise BadRequest(404, "Approval, field or notice not found in this project.") from None
+            self._json(200, view)
+            return
         if item and item[2] in ("review","sources","snapshot"):
             args = parse_qs(url.query, keep_blank_values=True, max_num_fields=4)
             if any(len(v)!=1 for v in args.values()):

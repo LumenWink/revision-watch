@@ -72,6 +72,8 @@ async function api(path,method="GET",body={}) {
   if(method!=="GET"){
     options.headers={"Content-Type":"application/json","X-Revision-CSRF":v.csrf||""};
     options.body=JSON.stringify(body);
+  }else if(/^\/projects\/[^/]+\/approvals?(?:-match)?(?:\?|$)/.test(path)){
+    options.headers={"X-Revision-CSRF":v.csrf||""};
   }
   let response;
   try {response=await fetch("/api"+path,options);}
@@ -96,7 +98,7 @@ function changed(key,value,render) {
   const stamp=JSON.stringify(value);
   if(v.keys[key]!==stamp){v.keys[key]=stamp;render();}
 }
-function pick(id) {v.epoch++;v.id=id;v.agendaMode=false;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;setSection("overview");say("");render();void refresh();}
+function pick(id) {v.epoch++;v.id=id;v.agendaMode=false;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;panelPage.approvals=1;approvalQuery="";$("approval-filter").reset();setSection("overview");say("");render();void refresh();}
 function render() {
   changed("projects",[v.id,v.projects.map(p=>[p.id,p.name,p.paused])],()=>{
     $("projects").replaceChildren(...v.projects.map(p=>{
@@ -157,7 +159,10 @@ function render() {
     info.append(el("summary","View change receipt"),el("p","Publisher: "+p.source));
     if(evidence&&c.evidence)info.append(el("blockquote",c.evidence),el("p","Source line "+evidence));
     if(digest)info.append(el("p","SHA-256: "+digest,"mono"));
-    if(c.run)info.append(el("p","Trace: "+c.run,"mono"));
+    if(c.run){
+      info.append(el("p","Trace: "+c.run,"mono"));
+      if(p.mode==="strict")info.append(button("View approval match",()=>openApprovalMatch(c.run)));
+    }
     n.firstElementChild.append(info);
     return n;
   }),"No changes yet. An issued, signed notice can create the first revision."));
@@ -405,7 +410,7 @@ $("restart-form").addEventListener("submit",e=>{
 });
 
 
-const panelPage={review:0,sources:0}; let panelSeq=0, selectedReview=null;
+const panelPage={review:0,sources:0,approvals:1}; let panelSeq=0, selectedReview=null;
 const watchNames={dns_unavailable:"DNS unavailable · retry scheduled",source_timed_out:"Source timed out",baseline_saved:"Baseline saved",needs_review_possible_match:"Needs review · possible deadline match",needs_review_no_clear_match:"Needs review · no clear match",needs_review_model_unavailable:"Needs review · model inconclusive or unavailable",unchanged_visible_text:"No visible text change",snapshot_limit:"Evidence limit reached",source_or_content_rejected:"Source or content rejected",network_unavailable:"Source unreachable",redirect_blocked:"Redirect not followed",operator_stop:"Stopped by operator"};
 const watchLabel = x => watchNames[x] || human(x);
 function openReview(x,observation=false){
@@ -432,6 +437,7 @@ function renderReview(data){
     trace.append(el("p","SHA-256: "+x.sha256,"mono"),el("p","Trace: "+x.run,"mono"));
     if(x.candidate)trace.append(el("p","Read-only candidate: "+fmt(x.candidate.old)+" → "+fmt(x.candidate.proposed)),
                                 el("p","Model assessment: "+human(x.candidate.model_verdict)+" · does not authorize a write."));
+    if(project()?.mode==="strict"&&x.run)trace.append(button("Check approval match",()=>openApprovalMatch(x.run)));
     if(x.note)trace.append(el("p","Review note: "+x.note));
     if(x.supplemental_evidence)trace.append(el("p","Supplemental evidence: "+x.supplemental_evidence));
     if(x.closed_at)trace.append(el("p","Archived: "+x.closed_at));
@@ -441,9 +447,10 @@ function renderReview(data){
 }
 async function loadPanels(){
   const id=v.id, tab=v.section;
-  if(!id||!["review","sources"].includes(tab)||document.hidden)return;
+  if(!id||!["review","sources","approvals"].includes(tab)||document.hidden)return;
   if(v.agendaMode)return;
   const seq=++panelSeq;
+  if(tab==="approvals")return loadApprovals(id,seq);
   const q=tab==="review"?new URLSearchParams({status:$("review-filter").elements.status.value,
     query:$("review-filter").elements.query.value,offset:panelPage.review,limit:25}):
     new URLSearchParams({offset:panelPage.sources});
@@ -461,6 +468,108 @@ async function loadPanels(){
       tab==="review"?$("review-meta").textContent=e.message:say(e.message,true,"watch-error");
   }
 }
+const approvalLabels={active:"Active",consumed:"Used in a revision",revoked:"Revoked",expired:"Expired",stale:"Baseline changed","not-effective":"Not yet effective"};
+let approvalQuery="";
+const approvalUTC=secs=>typeof secs==="number"?new Date(secs*1000).toISOString().replace("T"," ").replace(".000Z"," UTC"):"—";
+function approvalDetails(target,fields){
+  const dl=el("dl",null,"approval-details");
+  for(const [key,value,mono] of fields){
+    if(value===undefined||value===null)continue;
+    dl.append(el("dt",key),el("dd",String(value),mono?"mono":""));
+  }
+  target.append(dl);
+}
+async function loadApprovals(id,seq){
+  const filters=$("approval-filter").elements;
+  changed("approval-fields",fs(project()),()=>{
+    const selected=filters.field.value;
+    filters.field.replaceChildren(new Option("All fields", ""),...fs(project()).map(f=>new Option(f.label+" · "+f.field,fieldID(f))));
+    if([...filters.field.options].some(x=>x.value===selected))filters.field.value=selected;
+  });
+  const q=new URLSearchParams({q:approvalQuery,status:filters.status.value,field:filters.field.value,page:panelPage.approvals});
+  try{
+    const data=await api("/projects/"+id+"/approvals?"+q);
+    if(v.id!==id||v.section!=="approvals"||seq!==panelSeq)return;
+    if(!data.items.length&&data.page>1){
+      panelPage.approvals=Math.max(1,Math.ceil(data.total/data.limit));void loadPanels();return;
+    }
+    $("approval-meta").textContent=data.total?((data.page-1)*data.limit+1)+"–"+Math.min(data.page*data.limit,data.total)+" of "+data.total+(data.total>data.browse_limit?" · Refine your search to see older records.":""):"No matching approval records.";
+    $("approval-prev").disabled=data.page<=1;
+    $("approval-next").disabled=!data.more;
+    changed("approval-results",data,()=>list("approval-items",data.items.map(x=>{
+      const n=row(x.reference,x.label+" · "+x.field+" · baseline revision "+x.revision,button("View evidence",()=>openApprovalRecord(x.id)));
+      n.firstElementChild.append(badge(approvalLabels[x.status]||human(x.status)));
+      if(x.archived)n.firstElementChild.append(badge("Archived","neutral"));
+      n.firstElementChild.append(el("p",fmt(x.old)+" → "+fmt(x.new),"resolution"),
+        el("p","Effective "+approvalUTC(x.effective)+" · Expires "+approvalUTC(x.expires),"resolution"));
+      return n;
+    }),data.mode==="strict"?"No records match this view.":"Sandbox projects do not use independent approval records."));
+  }catch(e){
+    if(v.id===id&&v.section==="approvals"&&seq===panelSeq){
+      $("approval-meta").textContent=e.message;
+      $("approval-prev").disabled=$("approval-next").disabled=true;
+      delete v.keys["approval-results"];
+      list("approval-items",[],"Approval records could not be loaded.");
+    }
+  }
+}
+let approvalDialogSeq=0;
+async function approvalDialog(title,path,render){
+  const id=v.id,version=++approvalDialogSeq;
+  const dlg=$("approval-dialog"),body=$("approval-dialog-body");
+  $("approval-dialog-title").textContent=title;
+  body.replaceChildren(el("p","Loading local evidence…"));
+  if(!dlg.open)dlg.showModal();
+  try{
+    const data=await api("/projects/"+id+path);
+    if(v.id!==id||!dlg.open||approvalDialogSeq!==version)return;
+    body.replaceChildren();
+    render(body,data);
+  }catch(e){
+    if(v.id===id&&dlg.open&&approvalDialogSeq===version)body.replaceChildren(el("p",e.message));
+  }
+}
+function openApprovalRecord(id){
+  return approvalDialog("Approval evidence","/approval?"+new URLSearchParams({id}), (body,x)=>{
+    body.append(el("h3",x.reference),badge(approvalLabels[x.status]||human(x.status)));
+    if(x.archived)body.append(badge("Archived","neutral"));
+    const proof=x.evidence_integrity?"Stored artifact bytes match this hash.":"Stored artifact did not verify against this hash.";
+    body.append(el("p",proof,"hint"));
+    approvalDetails(body,[["Deadline field",x.label+" · "+x.field],["Approved previous date",fmt(x.old)],["Approved new date",fmt(x.new)],
+      ["Approved baseline revision",x.revision],["Current baseline revision",x.current_revision],["Current baseline date",fmt(x.current)],
+      ["Effective",approvalUTC(x.effective)],["Expires",approvalUTC(x.expires)],["Recorded",approvalUTC(x.registered)],["Revoked",x.revoked?approvalUTC(x.revoked):null],
+      ["Archived (terminal)",x.archived?approvalUTC(x.archived):null],["Original decision SHA-256",x.digest,true],["Decision status",x.decision_status],["Issuer label (operator-recorded)",x.issuer],
+      ["Approved at (operator-recorded)",x.approved_at?approvalUTC(x.approved_at):null],["Used by notice trace",x.consumed_run,true]]);
+    body.append(el("p","The issuer label is an operator-recorded claim, not a separately verified cryptographic author identity. An active record alone never authorizes a write.","hint"));
+  });
+}
+const approvalMatchLabels={
+  consumed_by_this_run:"This revision used the recorded approval.",
+  admitted_at_intake:"An approval was recorded at intake; this does not establish current eligibility.",
+  no_exact_candidate:"There is no parsed exact candidate to compare.",
+  candidate_baseline_changed:"The candidate’s current baseline has changed.",
+  independent_approval_verified:"The stored candidate matches a currently active approval. This comparison does not admit, authorize, or replay a notice.",
+  independent_approval_required:"No active approval matches the candidate’s current baseline.",
+  independent_approval_date_mismatch:"The approval and candidate propose different new dates.",
+  independent_approval_ambiguous:"More than one active decision covers this baseline. The match remains unresolved.",
+  independent_approval_same_artifact:"The notice and decision evidence cannot be the same artifact.",
+};
+function openApprovalMatch(run){
+  return approvalDialog("Approval match","/approval-match?"+new URLSearchParams({run}),(body,x)=>{
+    body.append(el("p",approvalMatchLabels[x.match_status]||"No independent approval match is available."),
+      el("p","Read-only comparison. An exact match alone does not grant write authority; it cannot change or replay an existing notice.","hint"));
+    approvalDetails(body,[["Deadline field",x.label+" · "+x.field],["Notice outcome",human(x.state)],["Outcome reason",human(x.reason)],
+      ["Current baseline",fmt(x.current)],["Current revision",x.current_revision],["Previous date",x.old?fmt(x.old):null],["Proposed date",x.new?fmt(x.new):null],
+      ["Model assessment (advisory)",x.candidate_assessment?human(x.candidate_assessment):null],["Approval at intake",x.admitted_reference],["Notice SHA-256",x.notice_sha256,true]]);
+    if(x.admitted_approval_id||x.current_match_id)body.append(button("View approval evidence",()=>openApprovalRecord(x.admitted_approval_id||x.current_match_id)));
+    if(x.admitted_approval_id&&x.current_match_id&&x.admitted_approval_id!==x.current_match_id)
+      body.append(button("View currently matching record",()=>openApprovalRecord(x.current_match_id)));
+  });
+}
+$("approval-filter").addEventListener("submit",e=>{e.preventDefault();approvalQuery=e.currentTarget.elements.q.value;panelPage.approvals=1;void loadPanels();});
+for(const name of ["status","field"])$("approval-filter").elements[name].addEventListener("change",()=>{panelPage.approvals=1;void loadPanels();});
+$("approval-prev").addEventListener("click",()=>{panelPage.approvals=Math.max(1,panelPage.approvals-1);void loadPanels();});
+$("approval-next").addEventListener("click",()=>{panelPage.approvals++;void loadPanels();});
 function renderWatches(data){
   const p=project();
   $("watch-add").disabled=!!(p?.paused||v.console.paused||data.sources.length>=3);

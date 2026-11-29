@@ -47,7 +47,7 @@
         <article><div class="label">Needs verification</div><div class="number" id="pending-count"></div><div class="hint">No deadline write applied</div></article>
         <article><div class="label">Agent state</div><div class="number state" id="agent-state"></div><div class="hint" id="agent-hint"></div><div class="hint latest" id="latest-action"></div></article>
       </section>
-      <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="sources">Public sources</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
+      <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="approvals">Approvals</button><button type="button" data-section="sources">Public sources</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
       <div id="overview">
         <section id="guide" class="panel guide" hidden aria-labelledby="guide-title">
           <header><div><div class="eyebrow" id="guide-label">GUIDED EXAMPLE</div><h2 id="guide-title">Try the agent on a deadline</h2><p id="guide-copy">Try an unsigned copy, then a signed extension. Follow the result right here.</p></div><button type="button" class="outline" id="guide-next" hidden></button></header>
@@ -64,6 +64,20 @@
         <section class="panel"><header><div><h2>Needs verification</h2><p>Record your findings or dismiss a notice. Neither action changes a deadline. For an authorized edit, submit a new valid notice signed by the enrolled publisher.</p></div></header>
           <form class="filter-bar" id="review-filter"><label>Status<select name="status"><option value="active">Open</option><option value="resolved">Archived</option><option value="all">All</option></select></label><label>Search label, reason, digest or trace<input name="query" type="search" maxlength="100"></label><button class="outline" type="submit">Search</button></form>
           <div id="pending" class="rows"></div><div class="panel-foot"><p id="review-meta" role="status"></p><div class="actions"><button class="outline" id="review-prev" type="button">Previous</button><button class="outline" id="review-next" type="button">Next</button></div></div>
+        </section>
+      </div>
+      <div id="approvals" hidden>
+        <section class="panel" aria-labelledby="approvals-title">
+          <header><div><h2 id="approvals-title">Independent approvals</h2><p>Browse local adopted decision records. Nothing here creates approval, grants write access, or replays a notice.</p></div></header>
+          <form class="filter-bar approval-filter" id="approval-filter">
+            <label>Status<select name="status"><option value="all">All records</option><option value="active">Active</option><option value="consumed">Used in a revision</option><option value="revoked">Revoked</option><option value="archived">Archived</option><option value="expired">Expired</option><option value="stale">Baseline changed</option><option value="not-effective">Not yet effective</option></select></label>
+            <label>Deadline field<select name="field"><option value="">All fields</option></select></label>
+            <label>Search reference, field or SHA-256<input name="q" type="search" maxlength="120"></label>
+            <button class="outline" type="submit">Search</button>
+          </form>
+          <div id="approval-items" class="rows"></div>
+          <div class="panel-foot"><p id="approval-meta" role="status"></p><div class="actions"><button class="outline" id="approval-prev" disabled type="button">Previous</button><button class="outline" id="approval-next" disabled type="button">Next</button></div></div>
+          <details class="panel-foot approval-help"><summary>How approval records get here</summary><p>An authorized local operator verifies the exact field and artifact digest before using the trusted terminal command <code>import-approval</code> (or <code>record-approval</code>). Only the terminal can <code>export-approval</code> for verification or use <code>revoke-approval</code> to retire a record. <code>archive-approvals</code> retains used, revoked, and expired records for audit; it cannot restore them. These actions are not available in the browser. See the operator runbook in the repo. Never paste credentials, keys, or local file paths into this console.</p></details>
         </section>
       </div>
       <div id="sources" hidden>
@@ -113,6 +127,7 @@
 <label>Note (optional)<textarea name="note" rows="2" maxlength="700"></textarea></label><label id="review-more">Supplemental evidence (optional)<textarea name="evidence" rows="3" maxlength="2000"></textarea></label>
 <p class="form-error" id="review-form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="outline" id="review-cancel">Cancel</button><button type="submit" class="primary">Archive review</button></div></form></dialog>
 <dialog id="snapshot-dialog" aria-labelledby="snapshot-title"><div class="dialog-head"><h2 id="snapshot-title">Public evidence</h2><button class="outline" id="snapshot-close" type="button">Close</button></div><p class="hint" id="snapshot-meta"></p><pre id="snapshot-text" tabindex="0"></pre></dialog>
+<dialog id="approval-dialog" aria-labelledby="approval-dialog-title"><div class="dialog-head"><h2 id="approval-dialog-title">Approval evidence</h2><button class="outline" data-close="approval-dialog" type="button">Close</button></div><div id="approval-dialog-body" aria-live="polite"></div></dialog>
 <dialog id="advance-dialog" aria-labelledby="advance-title"><form id="advance-form"><div class="dialog-head"><h2 id="advance-title">Authorize one earlier revision</h2></div><p class="hint" id="advance-label"></p><p class="hint">Applies to this exact milestone and current revision. Maximum seven days earlier, one successful change, and only from a newly issued, signed notice. Re-signing identical held text does not replay it. Stopping or revoking permission cancels the grant.</p>
 <label>Grant duration<select name="ttl"><option value="900">15 minutes</option><option value="3600" selected>1 hour</option><option value="21600">6 hours</option><option value="86400">24 hours</option></select></label>
 <label class="check"><input type="checkbox" required>I authorize one earlier revision within these limits.</label>
