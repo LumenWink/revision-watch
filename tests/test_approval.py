@@ -98,3 +98,16 @@ class ApprovalTests(unittest.TestCase):
                 self.actual_approval(reference="minutes/terminal")
             self.actual_approval(reference="minutes/next")
         self.assertTrue(any(e["step"]=="independent_approval_archived" for e in self.s.detail(self.pid)["events"]))
+
+    def test_export_archived_bytes_without_restoring_authority(self):
+        from hashlib import sha256
+        a=self.actual_approval()
+        original=self.s.export_approval(self.pid,a["id"])
+        self.assertEqual(sha256(original).hexdigest(),a["sha256"])
+        self.s.revoke_approval(self.pid,a["id"])
+        self.assertEqual(self.s.archive_approvals(self.pid),1)
+        self.assertEqual(self.s.export_approval(self.pid,a["id"]),original)
+        with self.assertRaises(KeyError):
+            self.s.export_approval(self.pid,"f"*32)
+        self.assertEqual(self.s.ingest(self.pid,self.f,self.dual(self.notice()))["reason"],
+                         "independent_approval_required")

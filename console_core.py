@@ -360,6 +360,18 @@ class Store:
                 self._event(db,project,"independent_approval_revoked",
                             field_id=row["field"],approval_id=approval_id)
 
+    def export_approval(self, project, approval_id):
+        """Export one original artifact byte-for-byte, not a new credential."""
+        with self.db() as db:
+            self._project_row(db,project)
+            row=db.execute("SELECT document,digest FROM approval_evidence WHERE project=? AND id=?",
+                           (project,identifier(approval_id))).fetchone()
+            if row is None:
+                raise KeyError("Approval not found in this project.")
+            if sha256(row["document"]).hexdigest()!=row["digest"]:
+                raise ValueError("Approval evidence integrity check failed.")
+            return row["document"]
+
     def archive_approvals(self, project):
         with self.db() as db, self.write(db):
             self._project_row(db,project)
@@ -1042,6 +1054,9 @@ def main():
     imported.add_argument("approval_file")
     archive=commands.add_parser("archive-approvals")
     archive.add_argument("project")
+    export=commands.add_parser("export-approval")
+    export.add_argument("project")
+    export.add_argument("approval_id")
     parse = parser.parse_args()
     try:
         if parse.command == "worker":
@@ -1049,6 +1064,8 @@ def main():
             if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parse.parent_pid:
                 return 125
             Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop()
+        elif parse.command=="export-approval":
+            sys.stdout.buffer.write(Store(parse.root).export_approval(parse.project,parse.approval_id))
         elif parse.command=="archive-approvals":
             print(json.dumps({"archived":Store(parse.root).archive_approvals(parse.project)}))
         elif parse.command=="import-approval":
