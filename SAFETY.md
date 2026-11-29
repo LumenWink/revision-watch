@@ -21,3 +21,11 @@ Do not forward the port. Keep the state directory and shared publisher keys priv
 Never enroll the same authority in sandbox and production. A source label does not fetch, verify
 or endorse a website. Signed data may still be wrong; a model veto and a deterministic narrow write
 gate are independent checks. Inspect held items, don't relabel them as issued merely to bypass a hold.
+
+### First-use guide
+
+An empty workspace has no preconfigured publisher. Loading the example is an explicit
+same-origin operator action, scoped to synthetic data. Reopening it never resets its
+revision, permissions, publisher or stop state. The unsigned and signed primer sends the
+same body only while that field's baseline is unchanged; source proof, not matching text,
+admits the signed copy. The product does not include web or RSS acquisition.

@@ -5,6 +5,21 @@ set -euo pipefail
   printf 'The verified dependency package targets Linux x86_64.\n' >&2; exit 2;
 }
 base="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+offline=0
+if [[ "${1:-}" == --offline ]]; then
+  offline=1
+  shift
+fi
+if (( $# > 1 )) || [[ "${1:-}" == --* ]]; then
+  printf 'Usage: %s [--offline] [DEPENDENCY_DIR]\n' "$0" >&2
+  exit 2
+fi
+for required in sha256sum unzip; do
+  command -v "$required" >/dev/null || { printf 'Required local tool is missing: %s\n' "$required" >&2; exit 2; }
+done
+if (( ! offline )); then
+  command -v curl >/dev/null || { printf 'The requested network setup requires curl.\n' >&2; exit 2; }
+fi
 dest="${1:-$base/run/deps}"
 mkdir -p -- "$dest"
 dest="$(cd -- "$dest" && pwd -P)"
@@ -16,6 +31,10 @@ fetch() {
   if [[ -f "$dest/$file" ]] && (cd "$dest"; printf '%s  %s\n' "$digest" "$file" | sha256sum -c --status); then
     printf 'Verified existing %s\n' "$file"
     return
+  fi
+  if (( offline )); then
+    printf 'Offline setup cannot use %s: missing or checksum mismatch in %s\n' "$file" "$dest" >&2
+    exit 3
   fi
   printf 'Downloading %s\n' "$file"
   curl --fail --silent --show-error --location --proto '=https' --connect-timeout 20 --max-time 690 \

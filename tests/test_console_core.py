@@ -1,5 +1,6 @@
 """Real local console repository and model-driven worker checks."""
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import tempfile
@@ -14,12 +15,61 @@ BIN = os.getenv("REVISION_BINARY")
 MODEL = os.getenv("REVISION_MODEL")
 
 
+class ConsoleOptionalExampleTests(unittest.TestCase):
+    def test_fresh_store_is_empty_and_operator_action_is_transactional(self):
+        with tempfile.TemporaryDirectory() as work:
+            store = Store(work)
+            self.assertEqual(store.list_projects(), [])
+            self.assertEqual(list(store.secrets.iterdir()), [])
+            with ThreadPoolExecutor(max_workers=4) as actors:
+                result = list(actors.map(lambda _: store.load_example(), range(8)))
+            self.assertEqual(len({item["id"] for item in result}), 1)
+            self.assertEqual(len(store.list_projects()), 1)
+            self.assertEqual(len(list(store.secrets.iterdir())), 1)
+            self.assertTrue(result[0]["built_in"])
+            self.assertEqual(result[0]["mode"], "sandbox")
+            self.assertTrue(result[0]["enabled"])
+
+    def test_example_unsigned_and_issued_bodies_match_but_authority_does_not(self):
+        with tempfile.TemporaryDirectory() as work:
+            store = Store(work)
+            p = store.load_example()
+            unsigned = store.sample(p["id"], "unsigned")
+            signed = store.sample(p["id"], "issued")
+            self.assertEqual(unsigned["sha256"], signed["sha256"])
+            self.assertEqual((unsigned["state"], unsigned["reason"]),
+                             ("held", "source_authentication_required"))
+            self.assertEqual((signed["state"], signed["reason"]),
+                             ("queued", "publisher_mac_verified"))
+
+    def test_global_latch_blocks_fresh_example_and_reload_never_clears_stop(self):
+        with tempfile.TemporaryDirectory() as work:
+            store = Store(work)
+            store.stop_all()
+            self.assertRaises(RuntimeError, store.load_example)
+            self.assertEqual(store.list_projects(), [])
+            store.recover_all()
+            p = store.load_example()
+            store.update(p["id"], {"name":"Renamed local example"})
+            store.permissions(p["id"], False, p["fields"][0]["id"])
+            store.stop_all()
+            restarted = Store(work)
+            self.assertEqual(len(restarted.list_projects()), 1)
+            unchanged = restarted.load_example()
+            self.assertEqual(unchanged["id"], p["id"])
+            self.assertEqual(unchanged["name"], "Renamed local example")
+            self.assertTrue(unchanged["paused"])
+            self.assertFalse(unchanged["enabled"])
+            self.assertFalse(unchanged["fields"][0]["enabled"])
+            self.assertTrue(restarted.console_state()["paused"])
+
+
 class ConsoleStateTests(unittest.TestCase):
     def setUp(self):
         self.work = tempfile.TemporaryDirectory()
         self.addCleanup(self.work.cleanup)
         self.store = Store(self.work.name)
-        self.demo = self.store.list_projects()[0]
+        self.demo = self.store.load_example()
 
     def test_scoped_project_creation_access_and_browser_holds(self):
         config = {
@@ -81,7 +131,7 @@ class ConsoleModelTests(unittest.TestCase):
         self.addCleanup(self.work.cleanup)
         self.store = Store(self.work.name, BIN, MODEL, start_worker=True)
         self.addCleanup(self.store.close)
-        self.demo = self.store.list_projects()[0]
+        self.demo = self.store.load_example()
 
     def expect(self, project, run, states, timeout=15):
         end = time.monotonic() + timeout

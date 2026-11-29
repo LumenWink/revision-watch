@@ -54,8 +54,10 @@ def check(directory, binary, model):
                 assert req("GET", "/app.js")
                 assert req("GET", "/style.css")
                 session = req("GET", "/api/session")
-                assert len(session["projects"]) == 1
-                sandbox = session["projects"][0]
+                assert session["projects"] == []
+                sandbox = req("POST", "/api/console/example", {})["project"]
+                assert req("POST", "/api/console/example", {})["project"]["id"] == sandbox["id"]
+                assert sandbox["built_in"] and sandbox["mode"] == "sandbox"
                 sb = "/api/projects/" + sandbox["id"]
                 assert req("GET", sb)["model_ready"]
                 strict = req("POST", "/api/projects", {
@@ -97,7 +99,12 @@ def check(directory, binary, model):
                     "field_id": field, "envelope_b64": base64.b64encode(envelope).decode("ascii"),
                 })
                 assert replay["reason"] == "duplicate_ignored"
+                absent_proof = req("POST", sb + "/sample", {
+                    "scenario": "unsigned", "field_id": sandbox["fields"][0]["id"],
+                })
                 first = req("POST", sb + "/sample", {"scenario": "issued", "field_id": sandbox["fields"][0]["id"]})
+                assert absent_proof["reason"] == "source_authentication_required"
+                assert absent_proof["sha256"] == first["sha256"]
                 second = req("POST", sb + "/sample", {"scenario": "issued", "field_id": sandbox["fields"][1]["id"]})
                 assert first["state"] == second["state"] == "queued"
                 wait_until(lambda: any(x["run"] == first["run"] and x["step"] == "model_started"
@@ -113,7 +120,9 @@ def check(directory, binary, model):
                 after = req("GET", sb)
                 assert not after["changes"] and after["queue_count"] == 0
                 assert [f["current"] for f in after["project"]["fields"]] == [f["current"] for f in sandbox["fields"]]
-                return {"signed_import": "committed_target_only", "unverified_and_bad_envelope": "held",
+                return {"initial_onboarding": "empty_then_explicit_idempotent_sandbox",
+                        "same_body": "unsigned_held_signed_queued",
+                        "signed_import": "committed_target_only", "unverified_and_bad_envelope": "held",
                         "modified_project": "rename_only", "dedupe": "verified_duplicate_ignored",
                         "stop": "active_model_exit_confirmed_and_queued_sibling_quarantined",
                         "recovery": "writes_disabled_queue_not_replayed"}

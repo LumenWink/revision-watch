@@ -209,6 +209,10 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
     def _mutate(self) -> None:
         store = self.server.store
+        if self.path == "/api/console/example" and self.command == "POST":
+            exact_keys(self._body(), set())
+            self._json(200, self._wrapped_project(store.load_example()))
+            return
         if self.path in ("/api/console/stop", "/api/console/recover") and self.command == "POST":
             exact_keys(self._body(), set())
             method = store.stop_all if self.path.endswith("/stop") else store.recover_all

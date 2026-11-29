@@ -14,42 +14,45 @@ Agentware 2026 · Research & Study · MIT · Linux x86_64
 
 The local console manages multiple research projects. Each project owns an independent publisher
 key and up to five explicitly configured deadline fields. New projects start with processing disabled.
-No account, paid API, or cloud database is required. Setup requires Linux x86_64, Python 3.10+, Bash, curl, unzip, sha256sum and about 1.2 GB free disk space.
-The one-time fetch downloads a pinned runtime and model; inference stays local. The terminal is needed to launch the service;
-project setup, intake, permission changes, review, audit and emergency stop are in the browser.
+No account, paid API, or cloud database is required.
+
+### Start here
+
+On **Linux x86_64**, with Python 3.10+, Bash, curl, unzip, sha256sum and about 1.2 GB free:
 
 ```sh
-./scripts/setup-linux.sh
-./scripts/start-console-linux.sh
+./scripts/start-console-linux.sh --bootstrap
 ```
 
-Open the **numeric `http://127.0.0.1:PORT/`** link printed in the terminal on the same computer.
-Keep the terminal running; do not expose this port or pass it through a proxy. The sample project,
-**Fellowship deadline lab**, is visibly labeled as a synthetic sandbox. It uses the same real model,
-database, and emergency-stop path as other projects.
+First launch downloads and verifies a pinned runtime and model when needed; inference is local.
+Open the **numeric loopback link** printed in the terminal on the same computer. Keep the terminal
+running. Do not expose the port or forward it. Later, omit the bootstrap flag for an offline start.
+[Install options, offline setup and platform evidence](docs/INSTALL.md).
 
-1. Open **Fellowship deadline lab → Settings → Sandbox publisher**. Choose one deadline and
-   **Unsigned extension**; queue it and look in **Needs review**. No deadline changes.
-2. Choose **Issued extension** on the same field. After the worker finishes, **Overview** shows
-   one committed revision, an evidence line, digest and trace. A neighboring deadline stays at
-   revision 1. Use **Audit log** to see source admission, scope checks and the model's verdict.
-3. Use **New project** (the plus in Projects). Choose a sandbox for a disposable, fully browser-based
-   trial, or a verified publisher for a real workflow. Add your own notice subject, exact field
-   name and timezone-qualified ISO start date. Subjects and field names use ASCII letters, numbers,
-   spaces and hyphens. **Settings → Enable** starts processing.
-4. Queue a fresh signed test, then click **Emergency stop** in the top bar while the worker is
-   processing. This stops **all** projects, not only the selected one. Settings also has a project-only
-   stop. Audit distinguishes a verified worker exit from a stop when there was no live worker.
-   Queued notices are quarantined; they never replay silently. Clearing the workspace stop
-   does not restart anything: explicitly recover a project, then enable its fresh intake.
-   Prior committed revisions are retained.
+### Judge walkthrough
 
-For a repeatable browser-independent test of a stop **during actual inference** (it waits for
-`model_started` rather than relying on human timing):
+1. A new workspace opens empty. Choose **Load example workspace** to create an isolated
+   synthetic project, or **Create project** to define your own. The example is real but not a
+   production publisher; loading it again never resets its state.
+2. In **Try the agent on a deadline**, choose **Send unsigned copy**. Open **Needs review** to see
+   why it held. Return to Overview, choose **Send signed extension** for the same unchanged
+   baseline, and watch without clicking or approving anything. The underlying bytes are identical;
+   the demonstration only changes source proof. One deadline reaches revision 2; its neighbor
+   stays on revision 1. Open **View change receipt** and **Audit log**.
+3. In **Settings**, you can queue a fresh test on another field or try a signed rehearsal.
+   The top **Emergency stop** applies to **all** projects. Settings also has **Stop this project**.
+   The audit records whether an actual model process was running and its exit was verified.
+   Clearing the workspace latch leaves projects paused: recover and then enable each separately.
+   An old queued notice cannot come back silently. Committed changes stay readable.
+4. To test the stop **during** actual inference without racing the model, run the included check:
 
 ```sh
 python3 console/check_http_live.py
 ```
+
+To create another project, enter the publisher identity, exact notice subject and field, and
+initial timezone-qualified ISO timestamp. **Settings → Enable** begins signed intake. Until then
+all writes are disabled. Each field explicitly authorizes an extension only.
 
 ### Working with a verified publisher
 
@@ -70,7 +73,7 @@ Do not run that command on arbitrary external text. HTTPS can authenticate a hos
 transport; neither a public page nor an RSS feed alone grants registry-write authority. No web, RSS,
 mail, or external calendar polling is included in this release.
 
-[Product acceptance and reproducible checks](docs/V3-ACCEPTANCE.md)
+[Release limits](docs/RELEASE-SCOPE.md) · [Architecture](docs/CONSOLE-ARCHITECTURE.md) · [V4 check scope](docs/V4-ACCEPTANCE.md)
 
 ### Current limits
 
@@ -85,7 +88,7 @@ distinct notice anchored to the current revision.
 
 ## Original scenario replays (optional)
 
-Linux x86_64, Python 3.10+, Bash, curl, unzip, sha256sum and about 1.2 GB free disk space. Internet is needed to fetch the pinned upstream runtime and 491 MB model; inference and all demos run locally. One independent cold download and checksum run took 27.267 seconds on a cloud test host. This excludes cloning and does not predict other networks.
+Linux x86_64, Python 3.10+, Bash, curl, unzip, sha256sum and about 1.2 GB free disk space. Internet is needed to fetch the pinned upstream runtime and 491 MB model; inference and all demos run locally. See the install guide for the exact platforms and observed installation timings.
 
 ```sh
 ./scripts/setup-linux.sh

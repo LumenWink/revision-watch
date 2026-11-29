@@ -24,6 +24,10 @@ class FakeStore:
             raise KeyError(ident)
         return {"project": {"id": ident}, "events": [], "queue_count": 0}
 
+    def load_example(self):
+        self.calls.append(("load_example",))
+        return {"id": "example", "name": "Example workspace"}
+
     def create(self, spec):
         self.calls.append(("create", spec))
         return {"id": "new", "name": spec["name"]}
@@ -165,6 +169,17 @@ class ConsoleHTTPTests(unittest.TestCase):
         self.assertEqual(self.status("POST", p+"/recover", {}, auth=True), 200)
         self.assertEqual([call[0] for call in self.store.calls],
                          ["create", "update", "permissions", "submit", "sample", "stop", "recover"])
+
+    def test_optional_example_mutation_requires_operator_and_no_extra_fields(self):
+        endpoint = "/api/console/example"
+        self.assertEqual(self.status("GET", endpoint), 404)
+        self.assertEqual(self.status("POST", endpoint, {}), 403)
+        self.assertEqual(self.status("POST", endpoint, {"force": True}, auth=True), 400)
+        self.assertEqual(self.store.calls, [])
+        code, _, body = self.request("POST", endpoint, {}, auth=True)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["project"]["id"], "example")
+        self.assertEqual(self.store.calls, [("load_example",)])
 
     def test_console_wide_control_requires_operator_and_no_extra_fields(self):
         self.assertEqual(self.status("POST", "/api/console/stop", {}), 403)

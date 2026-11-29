@@ -108,17 +108,6 @@ class Store:
                   seq INTEGER PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
                   run TEXT, step TEXT NOT NULL, stamp INTEGER NOT NULL, details TEXT NOT NULL);
                 """)
-                with self.write(db):
-                    if not db.execute("SELECT 1 FROM projects WHERE built_in=1").fetchone():
-                        self._create(db, {
-                            "name": "Fellowship deadline lab",
-                            "source": "Synthetic fellowship secretariat",
-                            "mode": "sandbox",
-                            "fields": [
-                                {"label":"Fellowship Round A","baseline":"2026-12-05T09:00:00Z"},
-                                {"label":"Fellowship Round B","baseline":"2026-12-08T09:00:00Z"}
-                            ],
-                        }, True)
         if start_worker:
             self.start_worker()
 
@@ -285,6 +274,24 @@ class Store:
         with self.db() as db, self.write(db):
             self._ensure_unpaused(db)
             project = self._create(db, spec)
+            return self._public(db, self._project_row(db, project))
+
+    def load_example(self):
+        """Create the optional, synthetic-only example, or return its existing state."""
+        with self.db() as db, self.write(db):
+            existing = db.execute("SELECT * FROM projects WHERE built_in=1").fetchone()
+            if existing is not None:
+                return self._public(db, existing)
+            self._ensure_unpaused(db)
+            project = self._create(db, {
+                "name": "Fellowship deadline lab",
+                "source": "Synthetic fellowship secretariat",
+                "mode": "sandbox",
+                "fields": [
+                    {"label": "Fellowship Round A", "baseline": "2026-12-05T09:00:00Z"},
+                    {"label": "Fellowship Round B", "baseline": "2026-12-08T09:00:00Z"},
+                ],
+            }, builtin=True)
             return self._public(db, self._project_row(db, project))
 
     def update(self, project, spec):
@@ -474,15 +481,18 @@ class Store:
         old = timestamp(f["current"])
         future = old + timedelta(days=3)
         line = f'{f["label"]} {f["field"]} moved from {old.isoformat()} to {future.isoformat()}.'
-        if scenario == "issued":
+        if scenario in ("issued", "unsigned"):
             preface = "The governing board approved and published the official deadline amendment today."
         elif scenario == "rehearsal":
             preface = "The following is a rehearsal script for an internal exercise."
-        elif scenario == "unsigned":
-            return self.submit(project, "Schedule notice.\n" + line, f["id"])
         else:
             raise ValueError("Unknown synthetic scenario.")
-        text = (preface + "\n" + line + "\n").encode()
+        text = preface + "\n" + line + "\n"
+        if scenario == "unsigned":
+            # Same bytes as an issued fixture for this field and current
+            # baseline; only the publisher proof is absent.
+            return self.submit(project, text, f["id"])
+        text = text.encode("utf-8")
         envelope = seal(self._key(project), self._source_binding(p, f), text,
                         valid_until=int(time.time()) + 180, purpose=ISSUED_REVISION)
         return self.ingest(project, f["id"], envelope, actor="synthetic_sandbox_publisher")
