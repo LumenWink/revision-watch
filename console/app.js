@@ -166,15 +166,17 @@ function render() {
     }
     n.firstElementChild.append(info);
     return n;
-  }),"No changes yet. An issued, signed notice can create the first revision."));
+  }),p.review_only?"No formal changes. This workspace prepares research and review only.":"No revisions have been recorded in this synthetic workspace."));
   changed("events",d.events,()=>list("events",(d.events||[]).map(x=>{
     const step=x.step||x.event||x.state;
-    const words={console_stop_accepted:"Workspace stop accepted",model_started:"Local model started",model_result:"Local model returned",policy:"Scope and date check",started:"Notice processing started",queued:"Signed notice queued",committed:"Deadline updated",stop_accepted:"Project stop accepted"};
+    const words={console_stop_accepted:"Workspace stop accepted",model_started:"Local model started",model_result:"Local model returned",policy:"Scope and date check",structured_fixture_enrolled:"Controlled sandbox authority enrolled",structured_head_recorded:"Structured sandbox decision recorded",structured_held:"Structured sandbox decision held",started:"Notice processing started",queued:"Signed notice queued",committed:"Deadline updated",stop_accepted:"Project stop accepted"};
     const label=x.reason?reasonFor(x.reason)[0]:"";
-    const n=row(words[step]||human(step),[label,x.verdict&&("Model: "+x.verdict),x.verified_worker_exit===true?("Worker exit verified"+(x.stop_to_verified_exit_ms!=null?" ("+x.stop_to_verified_exit_ms+" ms)":"")):"",clock(x.stamp)].filter(Boolean).join(" · "),x.sequence||x.seq?badge("#"+(x.sequence||x.seq),"neutral"):null);
-    if(x.run){
+    const n=row(words[step]||human(step),[label,x.decision_status&&("Decision status: "+human(x.decision_status)),x.verdict&&("Model: "+x.verdict),x.verified_worker_exit===true?("Worker exit verified"+(x.stop_to_verified_exit_ms!=null?" ("+x.stop_to_verified_exit_ms+" ms)":"")):"",clock(x.stamp)].filter(Boolean).join(" · "),x.sequence||x.seq?badge("#"+(x.sequence||x.seq),"neutral"):null);
+    if(x.run||x.snapshot_sha256){
       const link=el("details",null,"receipt");
-      link.append(el("summary","View trace reference"),el("p",x.run,"mono"));
+      link.append(el("summary","View trace reference"));
+      if(x.run)link.append(el("p",x.run,"mono"));
+      if(x.snapshot_sha256)link.append(el("p","Structured sandbox packet SHA-256: "+x.snapshot_sha256,"mono"));
       if(x.candidate_source_line&&x.candidate_source_sha256){
         if(x.semantic_category==="operative_notice")link.append(el("p","Model reported an operative notice."));
         if(x.semantic_category==="operative_status_not_confirmed")link.append(el("p","Model did not confirm operative status."));
