@@ -659,7 +659,7 @@ class Store:
                 reason = "publisher_marked_not_issued"
             elif text is not None and not (p["enabled"] and f["enabled"]):
                 reason = "authorization_disabled"
-            if reason=="publisher_mac_verified" and p["mode"]=="sandbox" and decision_feed.authority(db,project,field_id):
+            if reason=="publisher_mac_verified" and p["mode"]=="sandbox" and decision_feed.authority(db,project,f["id"]):
                 reason="structured_field_requires_structured_authority"
             approval_id=None
             if reason=="publisher_mac_verified" and p["mode"]=="strict" and text is not None:
