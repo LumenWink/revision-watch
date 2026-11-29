@@ -2,11 +2,14 @@
 
 from hashlib import sha256
 import os
+import secrets
+import time
 from pathlib import Path
 import tempfile
 import unittest
 
 from console_core import Store
+from finality import wrap
 from semantic_review import classify, source_reference
 
 BINARY = os.getenv("REVISION_BINARY")
@@ -36,14 +39,23 @@ class SemanticBoundary(unittest.TestCase):
         project = store.create({"name":"Local acceptance", "source":"Synthetic Secretariat",
                                 "mode":"strict", "fields":[{"label":"Marchmont Residency",
                                 "field":"submission deadline", "baseline":OLD}]})
+        self.finality_key=secrets.token_bytes(32)
+        store.enroll_finality(project["id"],self.finality_key)
         store.permissions(project["id"], True)
         return store, project["id"], project["fields"][0]["id"]
+
+    def publish(self, store, pid, fid, text):
+        now=int(time.time())
+        claims=dict(project=pid,field=fid,body_sha256=sha256(text.encode()).hexdigest(),
+                    old=OLD.replace("Z","+00:00"),new=NEW.replace("Z","+00:00"),
+                    operative=True,revision=1,effective_at=now-1,expires_at=now+300,advance_nonce=None)
+        return store.ingest(pid,fid,wrap(self.finality_key,claims,store.make_envelope(pid,fid,text)))
 
     def test_extra_timestamp_on_the_same_line_fails_before_model(self):
         with tempfile.TemporaryDirectory() as tmp:
             store, pid, fid = self.create(tmp)
             text = "A ratified update.\n"+LINE+" Calendar transcription also lists 2027-01-15T15:00:00Z."
-            rec = store.publish(pid,fid,text)
+            rec = self.publish(store,pid,fid,text)
             store._run(store._claim())
             detail = store.detail(pid)
             self.assertEqual(detail["pending"][0]["reason"],"ambiguous_date_pair")
@@ -59,7 +71,7 @@ class SemanticBoundary(unittest.TestCase):
                "The welcome briefing takes place on 2027-02-05T12:00:00Z.")
         with tempfile.TemporaryDirectory() as tmp:
             store,pid,fid = self.create(tmp,Path(BINARY),Path(MODEL))
-            rec=store.publish(pid,fid,raw)
+            rec=self.publish(store,pid,fid,raw)
             store._run(store._claim())
             d=store.detail(pid)
             change=next(r for r in d["changes"] if r["run"]==rec["run"])

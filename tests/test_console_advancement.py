@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import os
+import secrets
 from pathlib import Path
 import tempfile
 import time
@@ -10,6 +11,8 @@ import unittest
 from unittest.mock import patch
 
 from console_core import Store
+from finality import wrap
+from policy import MOVE, timestamp
 
 BIN = os.getenv("REVISION_BINARY")
 MODEL = os.getenv("REVISION_MODEL")
@@ -37,6 +40,25 @@ class _AdvancementFixture(unittest.TestCase):
             ]})
         self.p = p["id"]
         self.a, self.b = (f["id"] for f in p["fields"])
+        self.finality_key=secrets.token_bytes(32)
+        self.store.enroll_finality(self.p,self.finality_key)
+
+    def _signed(self, project, field, body):
+        source=self.store.make_envelope(project,field,body)
+        with self.store.db() as db:
+            f=self.store._select_field(db,project,field)
+        pair=MOVE.search(body)
+        old,new=(tuple(timestamp(v).isoformat() for v in pair.groups())
+                 if pair else (f["current"], self.later))
+        now=int(time.time())
+        return wrap(self.finality_key,dict(
+            project=project,field=field,body_sha256=sha256(body.encode()).hexdigest(),old=old,new=new,
+            revision=f["revision"],operative=True,effective_at=now-1,expires_at=now+300,
+            advance_nonce=f["advance_nonce"] if new<old else None),source)
+
+    def _publish(self, project, field, body):
+        return self.store.ingest(project,field,self._signed(project,field,body))
+
 
     def notice(self, old=None, new=None, suffix="", *, second=False):
         label = "Quarterly Work milestone time" if second else "Budget Review meeting time"
@@ -52,8 +74,8 @@ class AdvancementStoreTests(_AdvancementFixture):
         self.assertFalse(self._field()["advance_enabled"])
         self.assertRaises(RuntimeError, self.store.set_advancement, self.p, self.a, True, 300)
         self.store.permissions(self.p,True)
-        initial = self.store.publish(self.p,self.a,self.notice())
-        sibling = self.store.publish(self.p,self.b,self.notice(new=self.later,second=True))
+        initial = self._publish(self.p,self.a,self.notice())
+        sibling = self._publish(self.p,self.b,self.notice(new=self.later,second=True))
         after = self.store.set_advancement(self.p,self.a,True,300)
         self.assertTrue(after["fields"][0]["advance_enabled"])
         self.assertFalse(after["fields"][1]["advance_enabled"])
@@ -88,7 +110,7 @@ class AdvancementStoreTests(_AdvancementFixture):
         ):
             with patch("time.time", return_value=now):
                 self.store.set_advancement(self.p,self.a,True,int(grant_expires-now))
-                self.store.publish(self.p,self.a,self.notice(suffix=f"Record-{expected}"))
+                self._publish(self.p,self.a,self.notice(suffix=f"Record-{expected}"))
                 j = self.store._claim()
                 with self.store.db() as db:
                     f = self.store._select_field(db,self.p,self.a)
@@ -118,50 +140,50 @@ class RealAdvancementTests(_AdvancementFixture):
 
     def test_real_meeting_advance_consumes_grant_and_milestone_delay_independent(self):
         self.store.permissions(self.p,True)
-        default = self.store.publish(self.p,self.a,self.notice(suffix="First earlier notice."))
+        default = self._publish(self.p,self.a,self.notice(suffix="First earlier notice."))
         row,d=self.settle(default["run"],"held")
         self.assertEqual(row["reason"],"advance_requires_fresh_authorization")
         self.assertFalse(any(e["step"]=="model_started" and e["run"]==row["run"] for e in d["events"]))
-        stale = self.store.make_envelope(self.p,self.a,self.notice(suffix="Envelope signed before opt-in."))
+        stale = self._signed(self.p,self.a,self.notice(suffix="Envelope signed before opt-in."))
         self.store.set_advancement(self.p,self.a,True,300)
         row,_=self.settle(self.store.ingest(self.p,self.a,stale)["run"],"held")
         self.assertEqual(row["reason"],"advance_requires_fresh_authorization")
         cancels = "The Budget Review meeting has been cancelled. This is its cancellation notice.\n"
-        row,_=self.settle(self.store.publish(self.p,self.a,cancels)["run"],"held")
+        row,_=self.settle(self._publish(self.p,self.a,cancels)["run"],"held")
         self.assertEqual(row["reason"],"schedule_cancellation_read_only")
         for later_status in ("This amendment was invalidated by the committee.",
                              "The above change is null and void.",
                              "The committee has cancelled the rescheduling."):
             retracted = self.notice(suffix=later_status)
-            row,_=self.settle(self.store.publish(self.p,self.a,retracted)["run"],"held")
+            row,_=self.settle(self._publish(self.p,self.a,retracted)["run"],"held")
             self.assertEqual(row["reason"],"schedule_cancellation_read_only")
-        row,_=self.settle(self.store.publish(self.p,self.a,self.notice(new=self.too_early))["run"],"held")
+        row,_=self.settle(self._publish(self.p,self.a,self.notice(new=self.too_early))["run"],"held")
         self.assertEqual(row["reason"],"advance_exceeds_authorized_range")
         provisional = ("Suggestion for deliberation at next week's committee meeting.\n" +
                        self.notice().splitlines()[1])
-        row,d=self.settle(self.store.publish(self.p,self.a,provisional)["run"],"held")
+        row,d=self.settle(self._publish(self.p,self.a,provisional)["run"],"held")
         self.assertEqual(row["reason"],"schedule_provisional_read_only")
         no_vote = "An option is attached for review; the board has not yet voted on the revision.\n" + self.notice().splitlines()[1]
-        no_vote_case,_ = self.settle(self.store.publish(self.p,self.a,no_vote)["run"],"held")
+        no_vote_case,_ = self.settle(self._publish(self.p,self.a,no_vote)["run"],"held")
         self.assertEqual(no_vote_case["reason"],"schedule_provisional_read_only")
         self.assertFalse(any(e["step"]=="model_started" and e["run"]==row["run"] for e in d["events"]))
         body=self.notice(suffix="This operative release adopts an earlier proposal and supersedes the published time.")
-        row,d=self.settle(self.store.publish(self.p,self.a,body)["run"],"committed")
+        row,d=self.settle(self._publish(self.p,self.a,body)["run"],"committed")
         self.assertEqual((row["current"],row["sha256"]),(self.early,sha256(body.encode()).hexdigest()))
         self.assertTrue(any(e["step"]=="model_result" and e.get("verdict")=="ALLOW"
                             and e["run"]==row["run"] for e in d["events"]))
         self.assertFalse(self._field()["advance_enabled"])
         self.assertEqual(self._field(1)["current"],self.old)
-        second=self.store.publish(self.p,self.a,self.notice(old=self.early,new=self.earlier))
+        second=self._publish(self.p,self.a,self.notice(old=self.early,new=self.earlier))
         self.assertEqual(self.settle(second["run"],"held")[0]["reason"],"advance_requires_fresh_authorization")
-        later=self.store.publish(self.p,self.b,self.notice(new=self.later,second=True))
+        later=self._publish(self.p,self.b,self.notice(new=self.later,second=True))
         self.assertEqual(self.settle(later["run"],"committed")[0]["current"],self.later)
         self.assertEqual(self._field()["current"],self.early)
 
     def test_revoke_mid_inference_cancels_old_authority(self):
         self.store.permissions(self.p,True)
         self.store.set_advancement(self.p,self.a,True,300)
-        drafted = self.store.publish(self.p,self.a,self.notice())
+        drafted = self._publish(self.p,self.a,self.notice())
         deadline = time.monotonic()+10
         while time.monotonic()<deadline:
             d = self.store.detail(self.p)

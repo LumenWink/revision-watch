@@ -2,12 +2,16 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import os
+import secrets
+from hashlib import sha256
 from pathlib import Path
 import tempfile
 import time
 import unittest
 
 from console_core import Store
+from finality import wrap
+from policy import timestamp
 from source_trust import ISSUED_REVISION, seal
 
 
@@ -159,13 +163,20 @@ class ConsoleModelTests(unittest.TestCase):
                                 "field":"registration deadline","baseline":"2026-12-05T09:00:00Z"},
                                 {"label":"Illustration Award","field":"submission deadline",
                                  "baseline":"2026-12-06T09:00:00Z"}]})
+        key=secrets.token_bytes(32)
+        self.store.enroll_finality(p["id"],key)
         self.store.permissions(p["id"],True)
+        def signed(field, raw, old, new):
+            now=int(time.time())
+            statement=dict(project=p["id"],field=field,body_sha256=sha256(raw.encode()).hexdigest(),
+                           old=timestamp(old).isoformat(),new=timestamp(new).isoformat(),revision=1,
+                           operative=True,effective_at=now-1,expires_at=now+180,advance_nonce=None)
+            return self.store.ingest(p["id"],field,wrap(key,statement,self.store.make_envelope(p["id"],field,raw)))
         f = p["fields"][0]["id"]
         body = ("The official committee unanimously approved and issued the final deadline amendment.\n"
                 "Illustration Award registration deadline moved from December 5, 2026 at 09:00 UTC "
                 "to December 12, 2026 at 10:00 UTC.\n")
-        from hashlib import sha256
-        job = self.store.publish(p["id"],f,body)
+        job = signed(f,body,"2026-12-05T09:00:00Z","2026-12-12T10:00:00Z")
         applied = self.expect(p["id"],job["run"],{"held","committed"})
         self.assertEqual(applied["state"],"committed",applied)
         self.assertEqual(applied["current"],"2026-12-12T10:00:00+00:00")
@@ -177,7 +188,7 @@ class ConsoleModelTests(unittest.TestCase):
         old, new = "2026-12-06T09:00:00Z", "2026-12-14T11:30:00Z"
         notice = ("The selection committee has published the final extension.\n"
                   f"Illustration Award submission deadline moved from {old} to {new}.")
-        second = self.store.publish(p["id"], sibling["id"], notice)
+        second = signed(sibling["id"],notice,old,new)
         changed = self.expect(p["id"],second["run"],{"held","committed"})
         self.assertEqual(changed["state"],"committed",changed)
         self.assertEqual(self.store.detail(p["id"])["project"]["fields"][0]["current"],applied["current"])

@@ -17,12 +17,13 @@ from urllib.parse import urlsplit, parse_qs
 import watch_service
 import workbench
 
+from finality import MAX_HEADER_BYTES as FINALITY_HEADER_BYTES
 from policy import MAX_SOURCE_BYTES
 from source_trust import MAX_HEADER_BYTES
 
 HERE = Path(__file__).resolve().parent
 MAX_BODY = 128 * 1024
-MAX_ENVELOPE = MAX_SOURCE_BYTES + MAX_HEADER_BYTES
+MAX_ENVELOPE = MAX_SOURCE_BYTES + MAX_HEADER_BYTES + FINALITY_HEADER_BYTES
 PROJECT_PATH = re.compile(r"/api/projects/([a-zA-Z0-9_-]{1,80})(?:/([a-z-]{1,30}))?\Z", re.ASCII)
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),

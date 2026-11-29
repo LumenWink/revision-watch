@@ -2,6 +2,7 @@
 
 import argparse
 import advancement
+import finality
 from contextlib import contextmanager
 import ctypes
 from datetime import timedelta
@@ -96,6 +97,11 @@ class Store:
                   label TEXT NOT NULL, field TEXT NOT NULL, baseline TEXT NOT NULL,
                   current TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
                   enabled INTEGER NOT NULL DEFAULT 1, UNIQUE(project,label,field));
+                CREATE TABLE IF NOT EXISTS finality_keys(
+                  project TEXT PRIMARY KEY REFERENCES projects(id),
+                  credential BLOB NOT NULL CHECK(length(credential)=32));
+                CREATE TABLE IF NOT EXISTS retired_finality_keys(
+                  fingerprint TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS jobs(
                   id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
                   field TEXT NOT NULL REFERENCES fields(id), state TEXT NOT NULL, reason TEXT,
@@ -248,6 +254,8 @@ class Store:
         field = fields[0]
         return {
             "id": p["id"], "name": p["name"], "source": p["source"], "mode": p["mode"],
+            "finality_required": p["mode"] == "strict",
+            "finality_enrolled": self._finality_key(db, p["id"]) is not None,
             "demo": p["mode"] == "sandbox", "built_in": bool(p["built_in"]),
             "enabled": bool(p["enabled"]), "paused": bool(p["paused"]), "fields": fields,
             **{k: field[k] for k in ("label", "baseline", "current", "revision")},
@@ -280,6 +288,45 @@ class Store:
     def _ensure_unpaused(cls, db):
         if cls._console_paused(db):
             raise RuntimeError("The console emergency stop is latched.")
+
+    @staticmethod
+    def _finality_key(db, project):
+        row=db.execute("SELECT credential FROM finality_keys WHERE project=?", (project,)).fetchone()
+        return row["credential"] if row else None
+
+    def enroll_finality(self, project, key):
+        if type(key) is not bytes or len(key)!=32 or key==self._key(project):
+            raise ValueError("Use a distinct externally generated 32-byte finality key.")
+        with self.db() as db, self.write(db):
+            self._ensure_unpaused(db)
+            p=self._project_row(db,project)
+            if p["mode"]!="strict" or p["paused"] or self._finality_key(db,project) is not None:
+                raise RuntimeError("Enroll a finality credential only in an unpaused strict project without one.")
+            if (db.execute("SELECT 1 FROM finality_keys WHERE credential=?", (key,)).fetchone()
+                    or db.execute("SELECT 1 FROM retired_finality_keys WHERE fingerprint=?",
+                                  (sha256(key).hexdigest(),)).fetchone()):
+                raise ValueError("Use a distinct finality key per project.")
+            db.execute("INSERT INTO finality_keys VALUES(?,?)",(project,key))
+            self._event(db,project,"finality_credential_enrolled",key_sha256=sha256(key).hexdigest())
+            return self._public(db,p)
+
+    def revoke_finality(self, project):
+        with self.db() as db, self.write(db):
+            p=self._project_row(db,project)
+            key=self._finality_key(db,project)
+            if key is not None:
+                db.execute("INSERT OR IGNORE INTO retired_finality_keys VALUES(?)",(sha256(key).hexdigest(),))
+                db.execute("DELETE FROM finality_keys WHERE project=?",(project,))
+                db.execute("UPDATE projects SET epoch=epoch+1,enabled=0 WHERE id=?",(project,))
+                self._quarantine(db,project,"finality_credential_revoked")
+                self._clear_project_advances(db,project)
+                self._event(db,project,"finality_credential_revoked",key_sha256=sha256(key).hexdigest())
+            return self._public(db,self._project_row(db,project))
+
+    def _check_finality(self, db, p, f, envelope, body, *, now=None):
+        header,_ = finality.split(envelope)
+        return finality.verify(self._finality_key(db,p["id"]),header,body,
+                               p["id"],f["id"],f["current"],f["revision"],now=now)
 
     def create(self, spec):
         with self.db() as db, self.write(db):
@@ -506,6 +553,7 @@ class Store:
 
     def _verified_notice(self, p, f, envelope):
         key = self._key(p["id"])
+        _, envelope = finality.split(envelope)
         nonce = f["advance_nonce"]
         if nonce is not None:
             verified = unseal(envelope, key, self._source_binding(p, f, nonce))
@@ -514,7 +562,7 @@ class Store:
         return unseal(envelope, key, self._source_binding(p, f)), None
 
     def ingest(self, project, field_id, envelope, *, actor="local_publisher"):
-        if type(envelope) is not bytes or len(envelope) > MAX_SOURCE_BYTES + MAX_HEADER_BYTES:
+        if type(envelope) is not bytes or len(envelope) > MAX_SOURCE_BYTES + MAX_HEADER_BYTES + finality.MAX_HEADER_BYTES:
             raise ValueError("Overlong or invalid notice envelope.")
         with self.db() as db, self.write(db):
             self._ensure_unpaused(db)
@@ -535,6 +583,10 @@ class Store:
                 reason = "publisher_marked_not_issued"
             elif text is not None and not (p["enabled"] and f["enabled"]):
                 reason = "authorization_disabled"
+            elif reason=="publisher_mac_verified" and p["mode"]=="strict" and text is not None:
+                _, finality_reason = self._check_finality(db,p,f,envelope,body)
+                if finality_reason!="finality_verified":
+                    reason=finality_reason
             digest = sha256(body if body is not None else envelope).hexdigest()
             authorized_candidate = reason == "publisher_mac_verified" and text is not None
             if authorized_candidate:
@@ -669,6 +721,21 @@ class Store:
                         details["stop_to_verified_exit_ms"] = round(max(0, time.monotonic_ns()-ns)/1e6, 2)
             self._event(db, j["project"], step, j["id"], field_id=j["field"], **details)
 
+    def _finality_commit_failure(self, db, p, f, observed, old, new, now):
+        source, proof=self._verified_notice(p,f,observed["envelope"])
+        if source.body is None or source.purpose!=ISSUED_REVISION:
+            return source.reason
+        if sha256(source.body).hexdigest()!=observed["digest"]:
+            return "evidence_digest_mismatch"
+        statement, reason=self._check_finality(db,p,f,observed["envelope"],source.body,now=now)
+        if statement is None:
+            return reason
+        if (statement["old"],statement["new"])!=(old,new):
+            return "finality_date_mismatch"
+        if statement["advance_nonce"]!=(proof if advancement.is_advance(old,new) else None):
+            return "finality_advance_mismatch"
+        return None
+
     def _finish(self, j, reason, *, old=None, new=None, line=None, expires=None, advance_proof=None):
         with self.db() as db, self.write(db):
             p = self._project_row(db, j["project"])
@@ -681,6 +748,10 @@ class Store:
                 state, reason = "cancelled", observed["reason"] or "permission_changed_before_write"
             elif new is not None and (expires is None or checked_at >= expires):
                 reason = "authenticated_notice_expired_before_commit"
+            elif new is not None and p["mode"]=="strict" and (
+                finality_failure := self._finality_commit_failure(db,p,f,observed,old,new,checked_at)
+            ):
+                reason=finality_failure
             elif new is not None and old == f["current"]:
                 advancing = advancement.is_advance(old, new)
                 if advancing and (advance_proof is None or advancement.current(f, now=checked_at) != advance_proof):
@@ -718,6 +789,13 @@ class Store:
         if verified.body is None or verified.purpose != ISSUED_REVISION:
             return self._finish(j, verified.reason)
         raw = verified.body.decode("utf-8")
+        if p["mode"]=="strict":
+            with self.db() as db:
+                claimed, finality_reason=self._check_finality(db,p,f,j["envelope"],verified.body)
+            if claimed is None:
+                return self._finish(j,finality_reason)
+        else:
+            claimed=None
         if sha256(verified.body).hexdigest() != j["digest"]:
             return self._finish(j, "evidence_digest_mismatch")
         try:
@@ -756,6 +834,14 @@ class Store:
             return self._finish(j, decision.reason)
         line = decision.evidence[0]
         advancing = line.new < line.old
+        if claimed is not None:
+            if (claimed["old"],claimed["new"]) != (line.old.isoformat(),line.new.isoformat()):
+                return self._finish(j,"finality_date_mismatch",line=line.line)
+            if claimed["advance_nonce"] != (advance_proof if advancing else None):
+                return self._finish(j,"finality_advance_mismatch",line=line.line)
+            self._event_run(j,"finality_verified", baseline_revision=claimed["revision"],
+                            attestation_sha256=finality.attestation_digest(j["envelope"]),
+                            effective_at=claimed["effective_at"], expires_at=claimed["expires_at"])
         if advancing:
             if advance_proof is None or advance_proof != advancement.current(f):
                 return self._finish(j, "advance_requires_fresh_authorization", line=line.line)
@@ -851,6 +937,14 @@ def main():
         command.add_argument("notice", type=Path)
         command.add_argument("--ttl", type=int, default=300)
         command.add_argument("--purpose", choices=(ISSUED_REVISION, INFORMATIONAL), default=ISSUED_REVISION)
+    enroll = commands.add_parser("enroll-finality")
+    enroll.add_argument("project")
+    enroll.add_argument("keyfile")
+    revoke = commands.add_parser("revoke-finality")
+    revoke.add_argument("project")
+    binding = commands.add_parser("advance-binding")
+    binding.add_argument("project")
+    binding.add_argument("field")
     parse = parser.parse_args()
     try:
         if parse.command == "worker":
@@ -858,6 +952,22 @@ def main():
             if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parse.parent_pid:
                 return 125
             Store(parse.root,parse.binary,parse.model,bootstrap=False).worker_loop()
+        elif parse.command in ("enroll-finality","revoke-finality","advance-binding"):
+            store=Store(parse.root)
+            if parse.command=="enroll-finality":
+                store.enroll_finality(parse.project,finality.read_private_file(parse.keyfile,32,secret=True))
+                print("Distinct finality credential enrolled.")
+            elif parse.command=="revoke-finality":
+                store.revoke_finality(parse.project)
+                print("Finality credential revoked; affected project write access disabled.")
+            else:
+                with store.db() as db:
+                    p=store._project_row(db,parse.project)
+                    f=store._select_field(db,p["id"],parse.field)
+                    nonce=advancement.current(f)
+                    if p["mode"]!="strict" or not nonce or not store._finality_key(db,p["id"]):
+                        raise ValueError("No current strict advance grant and finality credential.")
+                    print(nonce)
         else:
             fd = os.open(parse.notice, os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY)
             with os.fdopen(fd, "rb") as fp:
