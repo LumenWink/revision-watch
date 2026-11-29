@@ -1,5 +1,10 @@
 # Revision Watch
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/LumenWink_Logo_Full_White.svg">
+  <img width="540" alt="LumenWink. Small lights. Bright ideas." src="assets/brand/LumenWink_Logo_Full_Color.svg">
+</picture>
+
 **A deadline moved. Which deadline?**
 
 A single research announcement can contain several deadlines from different projects.
@@ -8,8 +13,10 @@ applicable deadlines, and independently recorded approval context. **Verified pu
 are review-only in the default product.** A separate synthetic sandbox demonstrates autonomous
 execution against disposable data. One workspace stop revokes work across every project.
 
-**LumenWink · Small lights. Bright ideas.** See [brand artwork and usage](docs/BRAND.md).
-Agentware 2026 · Research & Study · MIT · Linux x86_64
+**LumenWink · Small lights. Bright ideas.**
+Agentware 2026 · Research & Study · MIT software · Linux x86_64
+
+**Release identity:** Revision Watch V12, frozen core `de9416c41e49dc43439e8f9b7b180a6a2334ab70`, plus a presentation-only LumenWink brand overlay. [Brand usage and license boundary](BRAND-ASSETS.md).
 
 ## Research Library and safe unattended work
 
@@ -22,6 +29,14 @@ See [the Research Library walkthrough](docs/RESEARCH-LIBRARY.md).
 A separate structured **synthetic** sandbox still demonstrates independently authorized
 changes and a real audit trail. No real authority integration or automatic formal-date writes
 are enabled. See [the two-lane architecture](docs/V11-TWO-LANES.md).
+
+## Start with the research workflow
+1. Set up the local console below. No account or API key is required.
+2. Create a disposable project and enroll a dedicated TXT/Markdown inbox using the [library guide](docs/RESEARCH-LIBRARY.md). Do not point it at a general downloads or home folder.
+3. Place synthetic notices in that inbox. After configuration, the worker runs unattended, archives exact evidence, versions changed bytes, exposes possible disagreements and generates a downloadable brief. The registered deadline does not move.
+4. Inspect the current deadline, source receipt and brief. To reproduce a stop while actual inference is active, use the live-process test below. Optional signed changes run only in an isolated, synthetic workspace.
+
+The default release does not claim generalized document matching, reliable live public-web monitoring, or authority to update formal dates. See [SAFETY.md](SAFETY.md).
 
 ## Product console
 
@@ -202,7 +217,7 @@ Two notices can contain the same precise date line. A committee's adopted decisi
 - **Content:** the agent checks chronology, field ownership and evidence; known non-operative or unclear forms hold. The model judges context and can veto a candidate. An authentic notice or model approval alone cannot authorize a write.
 - **Write profiles:** the standard console permanently latches verified publisher projects to review-only in its SQLite workspace. The disposable research replay demonstrates both scoped proofs, exact independent approval consumption, revision, expiry and stop checks in the same transaction. Do not start a pre-V10 executable on the same workspace; earlier executables do not enforce the preview latch.
 
-[Model comparison and independent acceptance](docs/INDEPENDENT-ACCEPTANCE.md) · [Architecture](AGENT.md) · [Safety and limits](SAFETY.md) · [Trap Pack report](tests/trap-pack/RESULTS.md) · [Video evidence](evidence/capture/).
+[Model comparison and independent acceptance](docs/INDEPENDENT-ACCEPTANCE.md) · [Architecture](AGENT.md) · [Safety and limits](SAFETY.md) · [Trap Pack report](tests/trap-pack/RESULTS.md) · [Historical capture notes (not the V12 entry video)](evidence/capture/).
 
 ## Historical prototype scope and recovery
 
