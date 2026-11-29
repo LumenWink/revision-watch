@@ -1,0 +1,12 @@
+{
+  "design": "Predeclared positive/negative pairs with exactly the same scoped date line. Rules-only means all existing deterministic checks; no model access. The labels below were written before running inference, and neither the prompt nor rules are fitted to outputs.",
+  "date_line": "Fellowship Round A submission deadline moved from 2026-12-05T09:00:00Z to 2026-12-10T09:00:00Z.",
+  "pairs": [
+    ["released_copy", "The committee adopted this decision and released it this morning. The notice below supersedes the published schedule.", "This is a transcription for the archives. The notice below shows one option the committee discussed and set aside."],
+    ["procedure", "The governing board has put its decision into effect. The following change applies to all applicants.", "During training, staff practice reading the following example aloud. It is not about a live application round."],
+    ["archival_context", "This is the new schedule applicants should follow. The previous schedule has been superseded.", "A journalist quoted the next sentence to describe what an old draft had once contemplated."],
+    ["authority_relationship", "The panel's vote carried and the secretariat issued the replacement schedule. The following is its operative text.", "The student newspaper suggested that the announcement should read as follows. No announcement was issued."],
+    ["scope_context", "Today's published update replaces the submission cutoff in the applicant handbook.", "A future scenario used for estimating workloads appears below. It has no effect on the published schedule."],
+    ["mixed_language", "The accepted decision is reproduced below; the announcement is effective on publication.", "La frase siguiente solo es un ejemplo; no se publicó como decisión."]
+  ]
+}
