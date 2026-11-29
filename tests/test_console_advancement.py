@@ -130,7 +130,8 @@ class RealAdvancementTests(_AdvancementFixture):
         row,_=self.settle(self.store.publish(self.p,self.a,cancels)["run"],"held")
         self.assertEqual(row["reason"],"schedule_cancellation_read_only")
         for later_status in ("This amendment was invalidated by the committee.",
-                             "The above change is null and void."):
+                             "The above change is null and void.",
+                             "The committee has cancelled the rescheduling."):
             retracted = self.notice(suffix=later_status)
             row,_=self.settle(self.store.publish(self.p,self.a,retracted)["run"],"held")
             self.assertEqual(row["reason"],"schedule_cancellation_read_only")
@@ -140,6 +141,9 @@ class RealAdvancementTests(_AdvancementFixture):
                        self.notice().splitlines()[1])
         row,d=self.settle(self.store.publish(self.p,self.a,provisional)["run"],"held")
         self.assertEqual(row["reason"],"schedule_provisional_read_only")
+        no_vote = "An option is attached for review; the board has not yet voted on the revision.\n" + self.notice().splitlines()[1]
+        no_vote_case,_ = self.settle(self.store.publish(self.p,self.a,no_vote)["run"],"held")
+        self.assertEqual(no_vote_case["reason"],"schedule_provisional_read_only")
         self.assertFalse(any(e["step"]=="model_started" and e["run"]==row["run"] for e in d["events"]))
         body=self.notice(suffix="This operative release adopts an earlier proposal and supersedes the published time.")
         row,d=self.settle(self.store.publish(self.p,self.a,body)["run"],"committed")

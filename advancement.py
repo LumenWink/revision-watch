@@ -23,12 +23,14 @@ _CANCEL_CONTEXT = re.compile(
 
 _INVALIDATED_CONTEXT = re.compile(
     r"\b(?:this|the (?:above|prior|preceding|earlier|announced|published))\s+"
-    r"(?:change|revision|extension|advance|update|notice|amendment|decision|schedule)"
+    r"(?:change|revision|extension|advance|update|notice|bulletin|amendment|decision|schedule|rescheduling)"
     r"\s+(?:(?:has been|is hereby|is|was)\s+)?"
-    r"(?:invalidated|voided|revoked|null and void|no longer (?:in effect|operative|valid)|"
+    r"(?:invalidated|voided|void|revoked|cancelled|canceled|null and void|no longer (?:in effect|operative|valid)|"
     r"superseded by (?:an?|the) (?:later|newer|subsequent) (?:notice|decision|update))\b"
     r"|\b(?:this|the (?:above|announced|published)) (?:change|revision|extension|advance|update)"
-    r" (?:will not|does not|did not) (?:take effect|go into effect|enter into force)\b",
+    r" (?:will not|does not|did not) (?:take effect|go into effect|enter into force)\b"
+    r"|\b(?:has|have|had) (?:cancelled|canceled|voided) (?:this|the) "
+    r"(?:rescheduling|extension|earlier change|announced revision)\b",
     re.I,
 )
 
@@ -43,7 +45,10 @@ _PROVISIONAL = re.compile(
     r"(?:no|without a) final decision (?:has been|was|is) (?:issued|made|announced|adopted)|"
     r"(?:this|the (?:following|proposed)) (?:change|revision|schedule|notice|suggestion|proposal)"
     r"\b[^.!?;:\n]{0,32}\b(?:remains|is still) (?:provisional|undecided|under consideration)|"
-    r"(?:proposal|suggestion|option) (?:only |solely )?for (?:discussion|deliberation|consultation))\b",
+    r"(?:proposal|suggestion|option) (?:only |solely )?for (?:discussion|deliberation|consultation)|"
+    r"circulates? (?:an? )?(?:draft|suggestion) (?:for|in)|"
+    r"(?:has|have|had) not (?:yet )?(?:voted|ruled|decided) on (?:it|this|the change|the revision|the proposal)|"
+    r"(?:has|have|had) not (?:yet )?(?:adopted|ratified|approved) (?:it|this|the change|the revision|the proposal))\b",
     re.I,
 )
 
