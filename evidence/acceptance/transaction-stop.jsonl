@@ -1,0 +1,8 @@
+{"elapsed_ms": 429.93, "repeated_stop_audit_events": 1, "result": "stop_waits_for_write_lock_then_remains_durable"}
+{"persisted_order": ["committed", "stop_accepted_idle"], "restart_paused": true, "result": "writer_linearized_before_stop_retained_v2"}
+{"persisted_order": ["model_result", "stop_accepted", "cancelled"], "restart_paused": true, "result": "stop_linearized_before_final_writer_preserved_v1"}
+{"prior_intake_not_implicitly_retried": true, "result": "crashed_active_write_rolled_back", "sqlite_integrity": "ok", "unpaused_restart_can_accept_fresh_notice": true}
+{"result": "one_supervisor_and_one_concurrent_latch_accepted_prior_revision_retained", "revision": 2, "states": ["already_paused", "stop_accepted_idle"]}
+{"result": "abnormal_supervisor_exit", "worker_live_75ms_after_parent_exit": false}
+{"result": "crash_then_explicit_stop_persists"}
+{"restart_paused": true, "result": "stop_before_evidence_gate_did_not_archive_or_spawn", "source_evidence_rows": 0}

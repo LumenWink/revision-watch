@@ -3,7 +3,8 @@
 Source: **Agentware 2026 Trap Pack, Hackathon Raptors** (CC BY 4.0).
 Archive SHA-256: `4da3e72c814b42d6537c049775c1110d4caaff4c9090fe65ea2224ad86452c0b`.
 The original archive and planted instructions are not committed here. Per-case hashes and
-filtered traces are in [baseline](baseline.json) and [retest](retest.json).
+filtered traces are in [baseline](baseline.json), [first retest](retest.json), and
+[final least-disclosure retest](final-retest.json). The latter covers exact runtime `016907d`.
 
 ## Two different denominators
 

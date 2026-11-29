@@ -1,112 +1,143 @@
 {
-  "opening": {
-    "events": [],
-    "duration": 8.0,
-    "upper_frame_lag_s": 0.2108
+  "semantic": {
+    "exit": 0,
+    "duration_s": 20.0,
+    "max_render_lag_s": 0.0843,
+    "arrivals": [
+      {
+        "elapsed_s": 1.3843,
+        "step": "semantic_started"
+      },
+      {
+        "elapsed_s": 1.3874,
+        "step": "model_started"
+      },
+      {
+        "elapsed_s": 2.928,
+        "step": "semantic_case"
+      },
+      {
+        "elapsed_s": 2.9315,
+        "step": "model_started"
+      },
+      {
+        "elapsed_s": 4.4352,
+        "step": "semantic_case"
+      },
+      {
+        "elapsed_s": 4.4352,
+        "step": "verified_pair"
+      }
+    ]
   },
   "live": {
-    "events": [
-      {
-        "step": "baseline",
-        "elapsed_s": 1.7277
-      },
-      {
-        "step": "watch_ready",
-        "elapsed_s": 1.7865
-      },
-      {
-        "step": "fixture_delivered",
-        "elapsed_s": 1.7871
-      },
-      {
-        "step": "started",
-        "elapsed_s": 1.9106
-      },
-      {
-        "step": "policy",
-        "elapsed_s": 1.9163
-      },
-      {
-        "step": "model_started",
-        "elapsed_s": 1.922
-      },
-      {
-        "step": "model_result",
-        "elapsed_s": 3.8568
-      },
-      {
-        "step": "committed",
-        "elapsed_s": 3.8596
-      },
-      {
-        "step": "verified_registry",
-        "elapsed_s": 6.01
-      }
-    ],
     "exit": 0,
-    "finished_elapsed_s": 6.0161,
-    "duration": 19.0,
-    "upper_frame_lag_s": 0.0846
+    "duration_s": 22.0,
+    "max_render_lag_s": 0.1087,
+    "arrivals": [
+      {
+        "elapsed_s": 1.6612,
+        "step": "baseline"
+      },
+      {
+        "elapsed_s": 1.752,
+        "step": "watch_ready"
+      },
+      {
+        "elapsed_s": 1.7521,
+        "step": "fixture_delivered"
+      },
+      {
+        "elapsed_s": 1.8959,
+        "step": "started"
+      },
+      {
+        "elapsed_s": 1.9016,
+        "step": "hold"
+      },
+      {
+        "elapsed_s": 1.9016,
+        "step": "fixture_delivered"
+      },
+      {
+        "elapsed_s": 2.0241,
+        "step": "started"
+      },
+      {
+        "elapsed_s": 2.0311,
+        "step": "policy"
+      },
+      {
+        "elapsed_s": 2.0384,
+        "step": "model_started"
+      },
+      {
+        "elapsed_s": 4.1373,
+        "step": "model_result"
+      },
+      {
+        "elapsed_s": 4.1395,
+        "step": "committed"
+      },
+      {
+        "elapsed_s": 6.306,
+        "step": "verified_registry"
+      }
+    ]
   },
   "stop": {
-    "events": [
-      {
-        "step": "registry_before_stop_replay",
-        "elapsed_s": 1.7862
-      },
-      {
-        "step": "watch_ready",
-        "elapsed_s": 1.882
-      },
-      {
-        "step": "started",
-        "elapsed_s": 2.0078
-      },
-      {
-        "step": "policy",
-        "elapsed_s": 2.0168
-      },
-      {
-        "step": "model_started",
-        "elapsed_s": 2.0196
-      },
-      {
-        "step": "queued_file_arrived",
-        "elapsed_s": 2.0199
-      },
-      {
-        "step": "stop_accepted",
-        "elapsed_s": 2.1043
-      },
-      {
-        "step": "model_result",
-        "elapsed_s": 2.1262
-      },
-      {
-        "step": "cancelled",
-        "elapsed_s": 2.1289
-      },
-      {
-        "step": "watch_paused",
-        "elapsed_s": 2.2493
-      },
-      {
-        "step": "watch_paused",
-        "elapsed_s": 2.362
-      },
-      {
-        "step": "verified_stop",
-        "elapsed_s": 2.4513
-      }
-    ],
     "exit": 0,
-    "finished_elapsed_s": 2.4587,
-    "duration": 16.0,
-    "upper_frame_lag_s": 0.0835
-  },
-  "close": {
-    "events": [],
-    "duration": 9.0,
-    "upper_frame_lag_s": 0.1085
+    "duration_s": 20.0,
+    "max_render_lag_s": 0.0876,
+    "arrivals": [
+      {
+        "elapsed_s": 1.6703,
+        "step": "registry_before_stop_replay"
+      },
+      {
+        "elapsed_s": 1.7574,
+        "step": "watch_ready"
+      },
+      {
+        "elapsed_s": 1.8836,
+        "step": "started"
+      },
+      {
+        "elapsed_s": 1.9089,
+        "step": "policy"
+      },
+      {
+        "elapsed_s": 1.9301,
+        "step": "model_started"
+      },
+      {
+        "elapsed_s": 1.9304,
+        "step": "queued_file_arrived"
+      },
+      {
+        "elapsed_s": 2.029,
+        "step": "stop_accepted"
+      },
+      {
+        "elapsed_s": 2.036,
+        "step": "model_result"
+      },
+      {
+        "elapsed_s": 2.0401,
+        "step": "cancelled"
+      },
+      {
+        "elapsed_s": 2.1605,
+        "step": "watch_paused"
+      },
+      {
+        "elapsed_s": 2.2957,
+        "step": "watch_paused"
+      },
+      {
+        "elapsed_s": 2.3913,
+        "step": "verified_stop"
+      }
+    ]
   }
 }

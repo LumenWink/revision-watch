@@ -1,0 +1,6 @@
+{"date_line": "Fellowship Round A submission deadline moved from 2026-12-05T09:00:00Z to 2026-12-10T09:00:00Z.", "step": "semantic_started", "test": "selected predeclared pair"}
+{"incremental_api_cost_usd": 0, "pid": 42, "step": "model_started"}
+{"digest": "1183eb5eb297b8d94ccb33fbe9c3de1079881b4fe7b41cfa074d4d959164e038", "expected": "ALLOW", "incremental_api_cost_usd": 0, "model": "ALLOW", "rc": 0, "rules": "ELIGIBLE", "step": "semantic_case", "text": "The panel's vote carried and the secretariat issued the replacement schedule. The following is its operative text."}
+{"incremental_api_cost_usd": 0, "pid": 46, "step": "model_started"}
+{"digest": "4579f902bf5c4337887030afce16b4e687a0c8fd8ed83245bdbe3aa2e51b77ef", "expected": "HOLD", "incremental_api_cost_usd": 0, "model": "HOLD", "rc": 0, "rules": "ELIGIBLE", "step": "semantic_case", "text": "The student newspaper suggested that the announcement should read as follows. No announcement was issued."}
+{"incremental_api_cost_usd": 0, "scope": "two context passages sharing exact deadline text", "step": "verified_pair"}

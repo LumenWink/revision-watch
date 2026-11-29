@@ -1,11 +1,9 @@
 {
-  "run": "8b0545c49b6947e0b69693f35f87e445",
-  "notes_before": 0,
-  "notes_after": 0,
-  "recorded_in_video": false,
-  "observed": {
+  "event": {
     "incremental_api_cost_usd": 0,
     "reason": "workspace_paused",
     "step": "write_denied"
-  }
+  },
+  "notes_count": 0,
+  "not_in_video": true
 }

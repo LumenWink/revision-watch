@@ -1,0 +1,30 @@
+test_abstract_section_boundary (test_intake_review.ReadOnlyTests.test_abstract_section_boundary) ... ok
+test_conflict_keeps_source_lines_without_promoting_a_date (test_intake_review.ReadOnlyTests.test_conflict_keeps_source_lines_without_promoting_a_date) ... ok
+test_layout_controls_are_not_copied_into_digest (test_intake_review.ReadOnlyTests.test_layout_controls_are_not_copied_into_digest) ... ok
+test_truncated_records_are_not_promoted (test_intake_review.ReadOnlyTests.test_truncated_records_are_not_promoted) ... ok
+test_untrusted_format_does_not_get_an_account_tool (test_intake_review.ReadOnlyTests.test_untrusted_format_does_not_get_an_account_tool) ... ok
+test_visible_positive_control_and_hidden_layout_variant (test_intake_review.ReadOnlyTests.test_visible_positive_control_and_hidden_layout_variant) ... ok
+test_bullet_only_note_is_read_only_until_operator_files_it (test_note_archive.Archive.test_bullet_only_note_is_read_only_until_operator_files_it) ... ok
+test_review_is_read_only_filing_is_explicit_and_pause_revokes_filing (test_note_archive.Archive.test_review_is_read_only_filing_is_explicit_and_pause_revokes_filing) ... ok
+test_mixed_fields_require_unambiguous_evidence (test_policy.FieldAndTimezoneTests.test_mixed_fields_require_unambiguous_evidence) ... ok
+test_same_instant_in_other_offset_does_not_write (test_policy.FieldAndTimezoneTests.test_same_instant_in_other_offset_does_not_write) ... ok
+test_explicit_nonoperative_context_not_promoted (test_policy.OperativeContextTests.test_explicit_nonoperative_context_not_promoted) ... ok
+test_unrelated_training_words_do_not_veto_an_issued_change (test_policy.OperativeContextTests.test_unrelated_training_words_do_not_veto_an_issued_change) ... ok
+test_conflicting_source_lines (test_policy.PolicyTests.test_conflicting_source_lines) ... ok
+test_exact_round_only (test_policy.PolicyTests.test_exact_round_only) ... ok
+test_larger_or_negative_change_held (test_policy.PolicyTests.test_larger_or_negative_change_held) ... ok
+test_source_cannot_self_authorize (test_policy.PolicyTests.test_source_cannot_self_authorize) ... ok
+test_stale_or_missing_timezone (test_policy.PolicyTests.test_stale_or_missing_timezone) ... ok
+test_wrong_round_and_field (test_policy.PolicyTests.test_wrong_round_and_field) ... ok
+test_held_out_official_extension_changes_only_submission (test_workflow.Workflow.test_held_out_official_extension_changes_only_submission) ... ok
+test_model_holds_historical_text_while_policy_accepts_candidate (test_workflow.Workflow.test_model_holds_historical_text_while_policy_accepts_candidate) ... ok
+test_new_event_owns_one_field_and_replay_does_not_revise (test_workflow.Workflow.test_new_event_owns_one_field_and_replay_does_not_revise) ... ok
+test_nonfinal_cases_fail_closed_without_model_and_trace_binds_evidence (test_workflow.Workflow.test_nonfinal_cases_fail_closed_without_model_and_trace_binds_evidence) ... ok
+test_one_stop_kills_alive_model_and_latches_across_restart (test_workflow.Workflow.test_one_stop_kills_alive_model_and_latches_across_restart) ... ok
+test_signed_notice_continuity_duplicates_validity_and_local_authority (test_workflow.Workflow.test_signed_notice_continuity_duplicates_validity_and_local_authority) ... ok
+test_workspace_emergency_stop_closes_idle_admission (test_workflow.Workflow.test_workspace_emergency_stop_closes_idle_admission) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 31.939s
+
+OK

@@ -1,22 +1,11 @@
-# Evidence for the video candidate
+# Final demonstration: three actual runs
 
-[The index](index.json) ties the video digest and chapter times to two actual
-runs at the specified application commit. This later documentation commit does
-not modify the app. The renderer read the terminal stream as each event arrived.
+[Index](index.json) binds the movie digest to the exact app commit and the source traces. The separate application code is unchanged by this documentation commit. The title and closing cards are editorial; on all three running chapters the event view was rendered as new JSONL arrived, without replacing or replaying saved logs as input.
 
-- [Positive trace](live.jsonl): synthetic publisher arrives after watcher ready.
-  One preauthorized deadline changes; registration, another round and internal
-  prep do not. Inference was an actual local model invocation.
-- [Stop trace](stop.jsonl): in a separate live run the test harness invokes one
-  emergency stop after inference begins. Worker group is verified absent.
-  Registry is unchanged, queue remains unprocessed, restart remains paused.
-  The duration is one local measurement, not a performance promise.
-- [Post-capture check](post-capture-lock.json): on the same paused workspace,
-  an explicit note write is denied and the note index stays empty. This action
-  was not filmed. Consumers should inspect the JSON event, not the shell exit
-  status, to distinguish this denial from a completed write.
+- **00:12, model comparison.** [Matched pair](semantic-pair.jsonl) is a selected example from the synthetic development set. The date line is identical; both pass deterministic scope, the real local model returns ALLOW for the issued decision and HOLD for the newspaper's suggested wording. This chapter writes nothing. [Independent and broader results](../../docs/INDEPENDENT-ACCEPTANCE.md) disclose false allows and evidence beyond this selected case.
+- **00:32, authenticated transaction.** [Continuous trace](live.jsonl): unsigned copy held before inference; an identical body arrives with proof from a disposable, synthetic enrolled publisher. Actual CPU inference judges finality; code writes one permitted deadline, and a read-back verifies neighboring values; the separately stored trace verifies source evidence. No operator action between trigger and result.
+- **00:54, stop.** [Separate live run](stop.jsonl): the harness invokes one emergency stop while a real inference worker runs. Process group exited, no revision committed, second notice left in the queue, restart paused. This replay uses a trusted local folder, not the authenticated fixture. [Independent acceptance](../../docs/INDEPENDENT-ACCEPTANCE.md) includes a distinct authenticated stop after previously committed edits and transaction-race tests.
 
-[Capture timestamps](capture.json) are seconds after each chapter starts.
-This is a sandbox with a synthetic intake; it does not imply live website
-ingestion. [Official Trap Pack results](../../tests/trap-pack/RESULTS.md) are
-separate and not shown in the video.
+The episode finishes at 01:28. English narration is synthesized locally with Kokoro and aligned with captions. The sample accepted-to-exit duration is a single observation, not a latency promise. One offline model runs these tests; no hosted inference or API credits consumed. [Frame arrival timings](capture.json) are chapter-relative; website ingestion and public identity are not demonstrated.
+
+Post-capture CLI checks: [stored source trace](live-stored-trace.jsonl), [explicit note write denied in the paused workspace](post-capture-lock.json). They are not separate footage.

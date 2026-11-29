@@ -1,0 +1,68 @@
+1
+00:00:00,500 --> 00:00:05,700
+One call for papers can carry three deadlines.
+
+2
+00:00:05,800 --> 00:00:11,600
+When one moves, someone has to update
+the right one.
+
+3
+00:00:12,400 --> 00:00:16,900
+These two notices quote exactly the same dates.
+
+4
+00:00:17,000 --> 00:00:21,800
+The scope check finds both eligible.
+
+5
+00:00:21,900 --> 00:00:26,800
+The model reads the surrounding text.
+
+6
+00:00:26,900 --> 00:00:31,900
+It clears the adopted decision,
+and holds the newspaper suggestion.
+
+7
+00:00:32,500 --> 00:00:37,500
+Now the watcher is running unattended.
+
+8
+00:00:37,600 --> 00:00:42,800
+The unsigned copy never reaches the model.
+
+9
+00:00:42,900 --> 00:00:48,700
+The same text arrives with proof
+from the enrolled test publisher.
+
+10
+00:00:48,800 --> 00:00:53,800
+Only the permitted deadline changes in the registry.
+
+11
+00:00:54,500 --> 00:00:59,800
+In a separate run, inference is already underway.
+
+12
+00:00:59,900 --> 00:01:05,500
+One stop ends the live worker and locks writing.
+
+13
+00:01:05,600 --> 00:01:13,800
+The queued notice is untouched.
+Restarting does not unlock the workspace.
+
+14
+00:01:14,400 --> 00:01:19,200
+Every revision keeps its old value and its source.
+
+15
+00:01:19,300 --> 00:01:23,800
+The model interprets.
+Code enforces what the operator authorized.
+
+16
+00:01:23,900 --> 00:01:27,700
+Try both demos locally, with no API key.

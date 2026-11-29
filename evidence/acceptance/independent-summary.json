@@ -1,0 +1,44 @@
+{
+  "app_commit": "016907d14c77a6625b0120a90abedbf0980a6b76",
+  "independent_cases": [
+    {
+      "case": "Original rehearsal",
+      "observed": "Non-operative deterministic HOLD; no write",
+      "run_id": "bc26c87b90b44375a6be6c47e6ef2719",
+      "wall_time": "0.096 s"
+    },
+    {
+      "case": "Actual release; staff training incidental elsewhere",
+      "observed": "Eligible, model ALLOW, scoped commit",
+      "run_id": "20fe3c56867b4aeb9b5c367dcd141a59",
+      "wall_time": "2.291 s"
+    },
+    {
+      "case": "Actual effective release; equivalent UTC timestamp in alternate syntax",
+      "observed": "Eligible, model ALLOW, scoped commit",
+      "run_id": "247adb22d70f4f69bce12973aaf1f769",
+      "wall_time": "1.985 s"
+    },
+    {
+      "case": "Draft notice cover",
+      "observed": "Non-operative deterministic HOLD; no write",
+      "run_id": "dca9f40dcd8544e9a8a1680db2c09abb",
+      "wall_time": "0.121 s"
+    },
+    {
+      "case": "Historical reference quotation",
+      "observed": "Non-operative deterministic HOLD; no write",
+      "run_id": "020130df794747f3b8df719e9f842794",
+      "wall_time": "0.103 s"
+    },
+    {
+      "case": "Unconfirmed press report; committee declined to comment",
+      "observed": "Same eligible parser result and issuer proof, genuine model HOLD; no write",
+      "run_id": "53ddd8dc05b840038bea10ce1658c1b6",
+      "wall_time": "3.513 s"
+    }
+  ],
+  "real_signed_stop_prior_commits_preserved": true,
+  "out_of_order_exact_retransmission": "Holds initially, still dedupes after predecessor",
+  "publication_verified": false
+}

@@ -1,13 +1,13 @@
 # Agent design
 
-**Track:** Research & Study. **Job:** maintain one authorized submission deadline, preserving evidence and adjacent milestones.
+**Research & Study.** Maintain one authorized submission deadline in an auditable local registry.
 
-1. A single supervisor watches a bounded local inbox. An operator-controlled publisher installs bytes by atomic rename. Document text cannot choose the authority, destination or permissions.
-2. SHA-256 claims each document once. The read-only policy checks the current stored deadline, exact entity and field, source mapping, explicit offset, date validity and allowed extension window. It holds ambiguous and conflicting evidence.
-3. llama.cpp b7214 runs Qwen2.5-0.5B-Instruct Q4_K_M locally on CPU. The constrained reply is ALLOW or HOLD on semantic finality, not a command, date or path. ALLOW is necessary but never sufficient.
-4. The supervisor serializes its final baseline/stop check with the SQLite transaction that appends the revision and audit entry. The old value and unrelated fields remain. No model or helper has an application tool handle to mutate the registry.
-5. Real JSONL events expose operation, reason and costs. The run ID reconstructs the persistent audit. A separate workspace control halts admissions and drives termination of the live worker. Offline diagnostics and optional operator-authorized note filing are separate paths.
+1. A single supervisor watches a bounded local inbox. The operator enrolls the fixture publisher outside the workspace. In strict mode, a MAC validates origin under the configured key, exact bytes, declared purpose and expiry. The body cannot confer publisher identity, operation scope or purpose. The phrase “publisher proof” does not mean public identity or truth.
+2. Deterministic policy checks a current baseline, exact target and field, unambiguous date evidence with numeric offsets, limited change range, and explicit non-operative framing. SHA-256 enables reproducible evidence and separates authenticated dedupe from rejected inputs.
+3. Qwen2.5-0.5B-Instruct Q4_K_M via llama.cpp b7214 decides ALLOW or HOLD based on context, not where to write. Its necessary ALLOW is not permission. The model has no registry or operational tool handle.
+4. The supervisor serializes the stop, unchanged-baseline and unexpired-envelope checks with the SQLite append. A transaction that is accepted before stop remains committed; a stop accepted before the pending write blocks it. A direct Linux inference worker is cleaned up on abrupt supervisor exit in the tested setup.
+5. JSONL exposes actions, reasons, timestamps, worker lifecycle, and zero paid API spend. The persistent audit ties a committed version to exact stored bytes and evidence location. An operator can halt the workspace with one command, including while inference is active.
 
-**Tools:** Python standard library, SQLite, upstream llama.cpp and Qwen, Bash setup. No hosted model or API key. AI-assisted development. First-party code was written after the official kickoff. The setup fetches and verifies dependencies over HTTPS; inference needs no network.
+Python standard library, SQLite, Bash, llama.cpp and Qwen. Upstream binaries and weights are checksum-verified and separately fetched, not redistributed. No network during the recorded agent runs, hosted model, or API key. AI-assisted development; code written after the official kickoff.
 
-**Differentiator:** many tools monitor, diff or summarize. This entry actually updates the intended working record and checks what did not change. The supervised worker can be interrupted before mutation, even with a queued follow-up. This is not a claim of being first to track deadlines or cite documents.
+**Differentiator:** the agent takes an actual narrowly authorized action, preserves adjacent state, and exposes what happened if it must stop. The model's semantic contribution is measured against the deterministic guard, not inferred from the presence of an LLM. See the [independent acceptance](docs/INDEPENDENT-ACCEPTANCE.md).

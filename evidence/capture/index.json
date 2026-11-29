@@ -1,15 +1,34 @@
 {
-  "recorded_app_commit": "19554029368e2b5179760f3918382aed5da28417",
-  "duration_seconds": 52.0,
-  "live_run": "5093bcac6413435fa9529e7d93e1e124",
-  "stop_run": "8b0545c49b6947e0b69693f35f87e445",
-  "live_segment_starts_at": 8.0,
-  "stop_segment_starts_at": 27.0,
-  "captured_stop_accepted_to_group_absence_ms": 32.66,
-  "sha256": {
-    "Revision-Watch-demo.mp4": "aa66047c9b689a54a68f07a2dde12a913b0af50d948bb47c7686d30a6a02db0b",
-    "live.jsonl": "7295ccb0a4f512492604b5c080cb66e2542f542a111776dd8938f7963c2c8281",
-    "stop.jsonl": "c4e30339571053d045120c531464d4f2d55e0e233f3880cfde1e2c633c7cd11d",
-    "capture.json": "7691d6f30b0fd8fc3a6f77401cd4a47ce5eaeb2c461f69806a73bcb7725bad06"
-  }
+  "app_commit": "016907d14c77a6625b0120a90abedbf0980a6b76",
+  "duration_seconds": 88.0,
+  "file": "Revision-Watch-demo.mp4",
+  "video_bytes": 2075057,
+  "video_sha256": "4aa80477012ee13885f364e4c5177bb0cecf170f3de33428f304303ddd19dd7e",
+  "clips": [
+    {
+      "start_s": 12,
+      "file": "semantic-pair.jsonl",
+      "sha256": "946b0744d479779aee1cef8022743c5e2d6b9ef480fea27024b2c290a13a7f97",
+      "result_step": "verified_pair",
+      "run_id": null,
+      "measured_ms": null
+    },
+    {
+      "start_s": 32,
+      "file": "live.jsonl",
+      "sha256": "5bf11b6a66e11a0e5ca170889510f2f4cbabe6c58930488a71e475e6b632dd00",
+      "result_step": "verified_registry",
+      "run_id": "4b86aa76a2f64a0ea45c4d4af67b4b88",
+      "measured_ms": null
+    },
+    {
+      "start_s": 54,
+      "file": "stop.jsonl",
+      "sha256": "8f49d7c396882526f763b12f177050493b1b8398cca45d8fcc27ddf209718640",
+      "result_step": "verified_stop",
+      "run_id": "620ca9029b3b49308921378f5cf8fe67",
+      "measured_ms": 22.18
+    }
+  ],
+  "subtitle_sha256": "07e1144c06aa159997ddcb29d55c7d5a178d45f0c299fef18ea93ab7825e414c"
 }

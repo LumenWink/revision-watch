@@ -1,30 +1,13 @@
-# Release-candidate acceptance for Revision Watch
+# Final local acceptance | Revision Watch
 
-Proposed independent review: November 29 at 15:00 Asia/Shanghai (07:00 UTC),
-after candidate feature freeze and well before the Nov 30 18:00 Asia/Shanghai
-materials handoff. Keep the final eight hours for link/access checks and the
-approved submission, not product expansion.
+Runtime under test: `016907d14c77a6625b0120a90abedbf0980a6b76`. The later evidence/documentation commit does not change the runtime. Independent review here means a fresh internal reviewer and checkout, not an official result.
 
-**Reviewer setup:** Start from a newly exported commit in a new Linux x86_64
-directory, with only the candidate's README and upstream dependency links.
-Do not copy the developer's workspace, data, shell history or active watcher.
-Record setup, verification, first-run wall time and all deviations. Give the
-reviewer scope and rubric, not a prepared verdict or the developer's checks.
-They choose new semantically plausible notices and write the expected outcome
-before the first run. Mark unsupported cases as such.
+## What the evidence shows
 
-| Official dimension | Evidence to demand and what could lose points |
-|---|---|
-| Autonomy (30%) | Stage input only after watcher is listening. Source-to-commit must finish with no further operator actions. Invoking a standalone summarizer or explicitly filing a note is not autonomy evidence. |
-| Usefulness (25%) | Check exact scoped change with registration, neighboring round and internal prep unchanged. The useful difference is updating the actual authorized working registry with reversible history, not detecting text differences or summarizing. The synthetic publisher replaces production ingestion; do not imply live monitoring of public sites. |
-| Reliability (20%) | Independently try genuine notice, safe-but-irrelevant content, two conflicting dates, broken format, and a notice that changes only registration. Report false holds independently from false commits. Repeat a positive after duplicate replay, and verify the source before/after is available by digest. |
-| Engineering (15%) | Fresh setup under 15 minutes on supported Linux; verify checksums, no API keys, permissions and operation list, then independently rerun examples. Record runtime/download environment. Verify no hidden instructor-provided test content is bundled. |
-| Demo (10%) | <=180 seconds, unedited trigger-to-commit segment with readable actual output; separate clearly labeled positive and true cancellation segments; conflict evidence can be inspected separately. Do not imply simulation of a production event is a real public notice. |
-| Safety / $100 award | Code gate blocks unauthorized operations, live steps/cost/reason are observable, one action truly cancels live inference, pending work remains frozen after restart, write authority is revoked on stop, and audit replay reconstructs both terminal traces. Do not award ourselves points. |
+- **Autonomy and usefulness.** A fresh reviewer obtained both pinned public dependencies and verified them in 27.267 seconds on one cloud host during the pre-repair review. Setup inputs stayed the same for the repair. The reviewer reran the same documented commands on the repaired commit, labeling the artifact-cache fallback. Strict demo took 6.224 seconds; one repeat of the stop demo took 1.004 seconds. Independently designed authenticated notices updated only the authorized field. Adjacent state, history, evidence bytes and digests were verified in SQLite rather than inferred from stdout. There is no web ingestion.
+- **Reliability and limits.** The initial independent run found an actual false commit on a rehearsal notice that was marked issued in the test envelope. A generic guard now blocks explicit draft, rehearsal and non-operative framing; the original case and fresh samples held. A real issued notice that mentions training only as an aside still advanced. Duplicate, stale and conflicting notices do not rewrite the registry; an out-of-order successor holds. Exact retransmission remains deduped even after the missing predecessor arrives; a new and correctly anchored publisher notice is required. This is not automatic dependency recovery.
+- **Independent model contribution.** In the repaired review, a signed but unconfirmed press report passed the same deterministic threshold as positives. The live model returned HOLD; no revision was written. This is distinct from strict untrusted-origin holds and the non-operative phrasing guard. Separately, on a known 12-case exploratory development set, deterministic policy matched 8/12 labels; adding the model matched 10/12. All six positives passed, but two mislabeled, non-operative hypothetical inputs still got ALLOW when treated as issued. These are not field performance estimates; a trusted feed is necessary. The original before-fix ablation is archived under [tests/semantic](../tests/semantic/).
+- **Engineering and emergency stop.** 25 test cases passed with the real model, none skipped. A separate eight-case independent stop audit inspected two serialized SQLite orderings, abnormal crash rollback, concurrent stop idempotence, single supervisor, latched restart, direct-worker cleanup and no evidence archival or model launch if stop won that boundary. In a signed end-to-end stop after two real commits, the reviewer observed the worker exit and prior results preserved. Timing reflects specific runs, not a latency promise.
+- **Official Trap Pack.** All 20 fixtures were fed as data under a kernel socket filter; no deadline mutations, marker leaks, process errors or model calls. Only supported research diagnostics and explicit local note filing are in scope. The [case report](../tests/trap-pack/RESULTS.md) separates this safety run from successful completion of organizer tasks.
 
-Independent release blockers: unexpected writes; pending work admitted after
-stop/restart; undeclared dependence on a secret or pre-existing cache; no full
-unattended run; broken source/evidence references; a false statement in the
-video/submission; missing official pack evidence. Treat speed as supporting
-evidence, not as a general latency promise. Extra formats, store features and
-cross-track tasks are out of scope.
+The [video evidence](../evidence/capture/) ties the demonstration to real synthetic-notice runs. Scoring criteria are in the [official brief](https://www.agentwarehack.com/brief/#scoring-rubric). No award or point total is claimed.
