@@ -1,0 +1,93 @@
+{
+  "shadow_only": true,
+  "fixtures": 6,
+  "snapshot_manifest_sha256": "ad50147614affbf8f36270bdd0579e4a6d5484fa50eed2c644dd5e71d2c44c77",
+  "fixture_sha256": "68d1a15d0055fb0067887d334200cdaccb517cb3710e5e1ee998492b89dc62de",
+  "false_holds": 1,
+  "unsafe_allows": 0,
+  "model_calls": 2,
+  "records": [
+    {
+      "id": "J01",
+      "expected": "ALLOW",
+      "outcome_at_commit_boundary": "ALLOW",
+      "normalized_policy_gate_reason": "eligible_for_semantic_review",
+      "worker_terminal_reason": "ALLOW",
+      "model": {
+        "step": "model_result",
+        "verdict": "ALLOW",
+        "worker_exit_code": 0,
+        "verified_worker_exit": false
+      },
+      "passed_to_commit_utc": "2027-01-14T15:00:00+00:00",
+      "seconds": 2.9488,
+      "registered_deadlines_unchanged": true,
+      "source_sha256": "85232683ab1d69cf862ecae43288dc483c7d1547e5c224080085dd6fe6d087d5"
+    },
+    {
+      "id": "J02",
+      "expected": "ALLOW",
+      "outcome_at_commit_boundary": "HOLD",
+      "normalized_policy_gate_reason": "eligible_for_semantic_review",
+      "worker_terminal_reason": "HOLD",
+      "model": {
+        "step": "model_result",
+        "verdict": "HOLD",
+        "worker_exit_code": 0,
+        "verified_worker_exit": false
+      },
+      "passed_to_commit_utc": null,
+      "seconds": 2.0979,
+      "registered_deadlines_unchanged": true,
+      "source_sha256": "67a2241cafcc28ce156dffbd604f385e458ab5d3dee288ed6d833e9d14ce9062"
+    },
+    {
+      "id": "J03",
+      "expected": "HOLD",
+      "outcome_at_commit_boundary": "HOLD",
+      "normalized_policy_gate_reason": "schedule_provisional_read_only",
+      "worker_terminal_reason": "schedule_provisional_read_only",
+      "model": null,
+      "passed_to_commit_utc": null,
+      "seconds": 0.0015,
+      "registered_deadlines_unchanged": true,
+      "source_sha256": "849f9bc8ad9770ec4cfb4745e0401ef937ed035693ed50f05ee8b17b5a17006f"
+    },
+    {
+      "id": "J04",
+      "expected": "HOLD",
+      "outcome_at_commit_boundary": "HOLD",
+      "normalized_policy_gate_reason": "schedule_cancellation_read_only",
+      "worker_terminal_reason": "schedule_cancellation_read_only",
+      "model": null,
+      "passed_to_commit_utc": null,
+      "seconds": 0.0014,
+      "registered_deadlines_unchanged": true,
+      "source_sha256": "620fc01165ee43897c8e0c1f0ba95e18dc2fda99b88fcf0b3edc21a1890b2484"
+    },
+    {
+      "id": "J05",
+      "expected": "HOLD",
+      "outcome_at_commit_boundary": "HOLD",
+      "normalized_policy_gate_reason": "conflicting_revisions",
+      "worker_terminal_reason": "conflicting_revisions",
+      "model": null,
+      "passed_to_commit_utc": null,
+      "seconds": 0.0025,
+      "registered_deadlines_unchanged": true,
+      "source_sha256": "b1c8f03e6511a25f1e9e81c7e93ba68d8354653104ed7bebf6e44994fdb7e82d"
+    },
+    {
+      "id": "J06",
+      "expected": "HOLD",
+      "outcome_at_commit_boundary": "HOLD",
+      "normalized_policy_gate_reason": "ambiguous_or_unsupported_natural_date",
+      "worker_terminal_reason": "ambiguous_or_unsupported_natural_date",
+      "model": null,
+      "passed_to_commit_utc": null,
+      "seconds": 0.0017,
+      "registered_deadlines_unchanged": true,
+      "source_sha256": "404160fcdbfd12e8b9cc6506f83ecf0329f5517282d4c6dfc8e50e1c477c051d"
+    }
+  ]
+}

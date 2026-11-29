@@ -15,7 +15,7 @@ Agentware 2026 · Research & Study · MIT · Linux x86_64
 The local console manages multiple research projects. Each project owns an independent publisher
 key and up to five explicitly configured deadline fields. New projects start with processing disabled.
 No account, paid API, or cloud database is required. Review decisions free active queue space
-without erasing the original notice. An optional public-source watcher is experimental and read-only.
+without erasing the original notice. An optional public-source watcher is experimental and read-only. **Workspace agenda** brings application, meeting, funding and result milestones together, with a download-only schedule CSV.
 
 ### Start here
 
@@ -55,7 +55,24 @@ python3 console/check_http_live.py
 
 To create another project, enter the publisher identity, exact notice subject and field, and
 initial timezone-qualified ISO timestamp. **Settings → Enable** begins signed intake. Until then
-all writes are disabled. Each field explicitly authorizes an extension only.
+all writes are disabled. Each field defaults to later revisions only. The **Workspace agenda**
+shows chronological milestones, recent committed changes and separate counts for held notices
+and public observations. Choosing Download schedule CSV saves a read-only file locally; it contains
+current schedule fields, not source evidence, pending text or signing state.
+
+### Authorize one earlier revision
+
+Enable the project and exact milestone first, then open **Settings → Authorize one advance**.
+Choose a brief expiry and confirm the one-use grant. It is bound to one field and its current
+revision; it permits a future date no more than seven days earlier. Stop, field/project revocation,
+expiry or any baseline change ends the grant. Other fields stay unchanged.
+
+Have the enrolled publisher issue a **new notice with distinct body text**, naming the exact field,
+prior date and new date. Use the local publisher command below to sign after the grant exists.
+A long-running publisher can use the same local utility; mere re-signing of identical held,
+quarantined, committed or previously verified bytes never retries them. Grant expiration and
+signed-notice expiry are independently checked inside the commit transaction. No automatic
+cancellation, reopening, background data import or status write is included.
 
 ### Working with a verified publisher
 
@@ -89,14 +106,18 @@ No sign-in, redirects, proxies, linked pages, JavaScript, mail, or calendars. Co
 you are permitted to poll, avoid credentials in URLs, and use the final URL. Direct public DNS/TLS
 is required. **This test host reported DNS unavailable** for real public URLs; successful response,
 deduplication and matching were tested with controlled fetch responses, not validated as production
-Internet monitoring. A fetch failure schedules the next eligible interval without creating evidence.
-[Verified and experimental behavior](docs/RELEASE-SCOPE.md) · [Acceptance](docs/V5-ACCEPTANCE.md).
+Internet monitoring. The service shows the last attempted check and next eligible retry, which
+backs off on consecutive failures. Navigation and similar HTML layout noise can be ignored by a
+bounded landmark-based comparison, not by a full browser render. Choose **Close review** on a
+changed observation to record or dismiss it; the original remains available and no publisher
+identity or write grant is created.
+[Verified and experimental behavior](docs/RELEASE-SCOPE.md) · [Acceptance](docs/V6-ACCEPTANCE.md).
 
 ### Current limits
 
 Project names and processing permissions are editable. The publisher and field identities are
 immutable once created: create a new scope when they change. The console handles narrowly scoped
-deadline extensions with both old and new timestamps, including explicit unambiguous English
+calendar changes with both old and new timestamps, including explicit unambiguous English
 month-name formats with a timezone. It does not infer missing dates, zones or an unsigned reference
 for “tomorrow.” The model judges operative intent; deterministic checks bind the project, field,
 timestamps, source, expiry and final write. It does not decide where to write. Exact duplicates and

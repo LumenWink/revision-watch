@@ -45,3 +45,22 @@ evidence stores have explicit caps, with no silent deletion. For a new write att
 fresh authenticated notice anchored to current state. A stop cancels active observation as well
 as signed processing; separately re-enable sources after recovering a project. See the
 [verified scope and constraints](docs/RELEASE-SCOPE.md).
+
+## Agenda, observation review and scoped advances (V6)
+
+The agenda reads a consistent local transaction. The CSV has no source materials or grant
+data, quotes spreadsheet formula prefixes, and is never imported or sent. Public observations
+can be annotated through an independent append-only table, never converted to a signed notice.
+Observation failure backoff does not queue any business action.
+
+Every earlier write needs a still-current one-use grant for the existing field revision and a
+publisher envelope signed with that grant binding. It never migrates in enabled. Maximum seven
+days earlier, new time still future, bounded by grant expiry and envelope expiry; both checks use
+the commit transaction. A stop, disabled scope, explicit revocation or baseline change ends the
+grant, and older queued or previously verified work cannot later use it. The model can deny
+a candidate; it cannot grant a nonce, authorize an operation or substitute a date.
+
+Do not restore an old operational directory over a running workspace. A historical backup might
+contain previously valid keys, permissions and pending jobs. This release offers no restore or
+state import; use inert review/extract workflows, and establish new projects and permissions
+explicitly when rebuilding. Ordinary user decisions are kept in the current workspace.

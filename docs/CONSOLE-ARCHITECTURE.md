@@ -39,3 +39,17 @@ serializes against stop. The two recovered permissions are still explicit and se
 **Human review lane:** after a hold has already reached terminal state, an operator can search the
 original evidence metadata or append one closure receipt. Resolution never touches jobs or fields,
 does not enqueue anything, and cannot rewrite the signed digest. V4 databases migrate additively.
+
+## V6 workspace and one-use revision path
+
+A read-only transaction joins projects, their normalized UTC milestones, recent commits and review
+counts. Schedule CSV encodes operator-provided labels as inert spreadsheet text and excludes
+credentials and full evidence. Public review closures are append-only rows under a different
+table than authenticated notices.
+
+Earlier changes are disabled by default. The operator stores a one-use, field-specific grant
+nonce bound to the current field revision and expiry. The enrolled publisher's fresh MAC covers
+that binding as well as the source and exact notice bytes. The worker checks a future earlier date,
+a seven-day cap, explicit policy and semantic case. Commit rechecks nonce, both expiries, baseline,
+current permission and stop, then atomically changes one field and retires the grant. Duplicate
+notice bytes, a stopped queue, and a closed review are never a route back to write intent.

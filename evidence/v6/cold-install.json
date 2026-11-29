@@ -1,0 +1,14 @@
+{
+  "runtime": "ae0009b0d101417acc8e71fd3012613e16c4769a",
+  "fresh_checkout": true,
+  "initial_home": [],
+  "downloads_bytes_verified": {
+    "runtime.zip": 17901321,
+    "model.gguf": 491400032
+  },
+  "seconds_model_ready": 33.98,
+  "seconds_real_model_commit": 2.573,
+  "seconds_complete_probe": 36.616,
+  "largest_child_maxrss_kib": 591280,
+  "exit": 0
+}

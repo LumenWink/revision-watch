@@ -38,9 +38,9 @@ This verifies both files using the same pinned digests as network installation, 
 - `python3 scripts/check-console-install-linux.py --cache PATH` starts with empty local operator state and a separate fresh dependency directory containing only the two previously pinned archives. It checks that offline setup verifies and extracts them, the local service reports a ready model, a synthetic signed notice reaches the real model, and only its selected deadline changes. It then checks normal launch with a warm runtime and another empty state, network-opt-in mode with a complete cache, the no-dependency inspection path, and invalid offline archives. The test replaced `curl` with an invocation guard; none of these paths called it.
 - Independent first-network installation used an empty HOME and a fresh checkout (no preinstalled
   model or project dependencies). On the trial host the model-ready service responded at
-  **31.162 seconds**, and a signed sample yielded a real isolated commit at **34.085 seconds** total.
+  **33.980 seconds**, and a signed sample yielded a real isolated commit at **about 36.6 seconds** total.
   The two SHA-256-verified archives totaled **509,301,353 bytes**; dependencies occupied
-  **556,387,745 apparent bytes** installed. The largest observed child peak RSS was **591,364 KiB**
+  **556,387,745 apparent bytes** installed. The largest observed child peak RSS was **591,280 KiB**
   (not whole-system peak). These are observations from one Linux x86_64/glibc 2.41 host, not an SLA.
 - If a download times out, run the same command again. Complete verified files are reused; partial
   data stays in a temporary directory and is removed on a normally handled failure. If the network

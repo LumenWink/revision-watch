@@ -6,7 +6,7 @@
 | Authenticated acquisition | Enrolled local publisher signs exact project/field notices, including expiry and intended status; foreground browser is not required. | HTTPS and a human review annotation are not signatures. |
 | Experimental observation | Plain UTF-8, static HTML, RSS and Atom at user-configured final HTTPS URLs; scheduled, bounded, evidence-preserving, no business writes. | Direct public HTTPS required and did not succeed in the test host's DNS environment. Controlled response tests are not Internet deployment proof. No redirect, proxy, JavaScript, private host, login, calendars, mail or crawler. |
 | Review | Open and archived views, searchable reason/label/digest/trace metadata, stable result pages, plain notes and supplemental evidence; close held cases to release active slots. | A receipt is immutable, not a replay or authorization. For a new attempt, obtain a fresh signed notice with the current exact baseline. |
-| Write scope and dates | Narrow explicit scoped deadline extensions, supported English wording with old and new date/time/zone. Model helps judge intent. | No shortening, unanchored relative time, general arbitrary writes or automatic stale replay. |
+| Write scope and dates | Narrow explicit scoped changes: extensions, and temporary opt-in earlier revisions as described below. Supported English wording uses old and new date/time/zone. Model helps judge intent. | No ungranted shortening, unanchored relative time, general arbitrary writes or automatic stale replay. |
 
 ## Observation is not authority
 
@@ -39,3 +39,24 @@ automatic deletion, export/import migration, rollover over these limits, or hist
 
 References: [HTTP Semantics RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html) ·
 [HTTP Message Signatures RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html).
+
+## V6 additions and remaining gaps
+
+- **Agenda** groups all explicitly registered schedule fields from any project label and
+  supports a read-only CSV export. The CSV does not export evidence or credentials.
+- **Bounded earlier revision** requires an explicit, field-scoped, one-use grant, an exact prior
+  revision, a newly issued signed body with grant binding, and an earlier future timestamp no more
+  than seven days away from the registered date. That does not enable other actions or restore
+  authorization on restart. Existing projects retain their prior extension-only default. Multiple
+  targets on one candidate line remain ambiguous; no atomic multi-field changes are shipped.
+- **Public observations** now filter common navigation/sidebar/footer and prefer the main HTML
+  landmark, show last check and an eligible retry, and retain human closure receipts separately
+  from signed work. Repeated failures back off up to 24 hours without storing an invented snapshot.
+  Runtime DNS access in this validation setting failed before TLS; successful live Internet HTML
+  and RSS are unverified. The watchdog remains an opt-in experiment, not the basis for a date.
+- **Platform** remains Linux x86_64 (local x86_64 pinned runtime and Linux parent-death guards for
+  both worker and model). Intel Mac/Apple Silicon and Docker are not verified or claimed. A VM
+  could be a future separate test path; replacing llama.cpp alone is not equivalent stop behavior.
+- **Preservation** adds no backup restore, automatic eviction, old queue replay, or calendar/live
+  integrations. Source, notice and audit retention bounds remain as before. No cryptographic
+  publisher proof is replaced by manual review, TLS or a model judgment.
