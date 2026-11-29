@@ -47,7 +47,7 @@
         <article><div class="label">Needs verification</div><div class="number" id="pending-count"></div><div class="hint">No deadline write applied</div></article>
         <article><div class="label">Agent state</div><div class="number state" id="agent-state"></div><div class="hint" id="agent-hint"></div><div class="hint latest" id="latest-action"></div></article>
       </section>
-      <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="approvals">Approvals</button><button type="button" data-section="sources">Public sources</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
+      <nav class="tabs" aria-label="Project sections"><button type="button" data-section="overview" aria-current="page">Overview</button><button type="button" data-section="review">Needs review</button><button type="button" data-section="research">Research</button><button type="button" data-section="approvals">Approvals</button><button type="button" data-section="sources">Public sources</button><button type="button" data-section="audit">Audit log</button><button type="button" data-section="settings">Settings</button></nav>
       <div id="overview">
         <section id="guide" class="panel guide" hidden aria-labelledby="guide-title">
           <header><div><div class="eyebrow" id="guide-label">GUIDED EXAMPLE</div><h2 id="guide-title">Try the agent on a deadline</h2><p id="guide-copy">Try an unsigned copy, then a signed extension. Follow the result right here.</p></div><button type="button" class="outline" id="guide-next" hidden></button></header>
@@ -64,6 +64,17 @@
         <section class="panel"><header><div><h2>Needs verification</h2><p>Record your findings or dismiss a notice. Neither action changes a deadline. For an authorized edit, submit a new valid notice signed by the enrolled publisher.</p></div></header>
           <form class="filter-bar" id="review-filter"><label>Status<select name="status"><option value="active">Open</option><option value="resolved">Archived</option><option value="all">All</option></select></label><label>Search label, reason, digest or trace<input name="query" type="search" maxlength="100"></label><button class="outline" type="submit">Search</button></form>
           <div id="pending" class="rows"></div><div class="panel-foot"><p id="review-meta" role="status"></p><div class="actions"><button class="outline" id="review-prev" type="button">Previous</button><button class="outline" id="review-next" type="button">Next</button></div></div>
+        </section>
+      </div>
+      <div id="research" hidden>
+        <section class="panel" aria-labelledby="research-title">
+          <header><div><h2 id="research-title">Research digest</h2><p>Collects already-held, exact-date notice candidates locally. Review the evidence or compare conflicting proposals. Research cannot change the calendar.</p></div><span class="badge neutral">Read only</span></header>
+          <form class="filter-bar research-filter" id="research-filter">
+            <label>Show<select name="kind"><option value="tasks">Research tasks</option><option value="conflicts">Conflicting proposals</option></select></label>
+            <label>Review status<select name="status"><option value="all">All tasks</option><option value="open">Still open</option><option value="archived">Archived</option></select></label>
+          </form>
+          <div class="rows" id="research-items"></div>
+          <div class="panel-foot"><p id="research-meta" role="status"></p><div class="actions"><button id="research-newest" type="button" class="outline" disabled>Newest</button><button id="research-older" type="button" class="outline" disabled>Older</button></div></div>
         </section>
       </div>
       <div id="approvals" hidden>

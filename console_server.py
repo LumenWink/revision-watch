@@ -17,6 +17,7 @@ from urllib.parse import urlsplit, parse_qs
 import watch_service
 import workbench
 import approval_views
+import research_digest
 
 from finality import MAX_HEADER_BYTES as FINALITY_HEADER_BYTES
 from policy import MAX_SOURCE_BYTES
@@ -197,6 +198,17 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         item = PROJECT_PATH.fullmatch(url.path)
+        if item and item[2] == "research":
+            token = self._one_header("X-Revision-CSRF")
+            if not token or not token.isascii() or not hmac.compare_digest(token, self.server.csrf):
+                raise BadRequest(403, "Open the local console to view the research digest.")
+            if len(url.query)>200 or re.search(r"%(?![0-9a-fA-F]{2})", url.query):
+                raise BadRequest(400, "Invalid research query.")
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=3)
+            if not set(args)<={"kind","status","before"} or any(len(v)!=1 for v in args.values()):
+                raise BadRequest(400, "Invalid research query.")
+            self._json(200,research_digest.browse(self.server.store,item[1],**{k:v[0] for k,v in args.items()}))
+            return
         if item and item[2] in ("approvals", "approval", "approval-match"):
             token = self._one_header("X-Revision-CSRF")
             if not token or not token.isascii() or not hmac.compare_digest(token, self.server.csrf):

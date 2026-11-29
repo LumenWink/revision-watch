@@ -73,7 +73,7 @@ async function api(path,method="GET",body={}) {
   if(method!=="GET"){
     options.headers={"Content-Type":"application/json","X-Revision-CSRF":v.csrf||""};
     options.body=JSON.stringify(body);
-  }else if(/^\/projects\/[^/]+\/approvals?(?:-match)?(?:\?|$)/.test(path)){
+  }else if(/^\/projects\/[^/]+\/(?:approvals?(?:-match)?|research)(?:\?|$)/.test(path)){
     options.headers={"X-Revision-CSRF":v.csrf||""};
   }
   let response;
@@ -99,7 +99,7 @@ function changed(key,value,render) {
   const stamp=JSON.stringify(value);
   if(v.keys[key]!==stamp){v.keys[key]=stamp;render();}
 }
-function pick(id) {v.epoch++;v.id=id;v.agendaMode=false;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;panelPage.approvals=1;approvalQuery="";$("approval-filter").reset();setSection("overview");say("");render();void refresh();}
+function pick(id) {v.epoch++;v.id=id;v.agendaMode=false;v.detail=null;v.keys={};panelPage.review=0;panelPage.sources=0;panelPage.approvals=1;researchBefore="";$("research-filter").reset();$("research-filter").elements.status.disabled=false;approvalQuery="";$("approval-filter").reset();setSection("overview");say("");render();void refresh();}
 function render() {
   changed("projects",[v.id,v.projects.map(p=>[p.id,p.name,p.paused])],()=>{
     $("projects").replaceChildren(...v.projects.map(p=>{
@@ -449,10 +449,11 @@ function renderReview(data){
 }
 async function loadPanels(){
   const id=v.id, tab=v.section;
-  if(!id||!["review","sources","approvals"].includes(tab)||document.hidden)return;
+  if(!id||!["review","sources","approvals","research"].includes(tab)||document.hidden)return;
   if(v.agendaMode)return;
   const seq=++panelSeq;
   if(tab==="approvals")return loadApprovals(id,seq);
+  if(tab==="research")return loadResearch(id,seq);
   const q=tab==="review"?new URLSearchParams({status:$("review-filter").elements.status.value,
     query:$("review-filter").elements.query.value,offset:panelPage.review,limit:25}):
     new URLSearchParams({offset:panelPage.sources});
@@ -470,6 +471,63 @@ async function loadPanels(){
       tab==="review"?$("review-meta").textContent=e.message:say(e.message,true,"watch-error");
   }
 }
+let researchBefore="", researchNext=null;
+function researchEvidence(trace,description,digest,line,lineHash,excerpt,truncated){
+  const details=el("details",null,"receipt");
+  details.append(el("summary",description));
+  if(excerpt!==null&&excerpt!==undefined)details.append(el("blockquote",excerpt+(truncated?" …":"")));
+  details.append(el("p","Notice SHA-256: "+digest,"mono"),el("p","Trace: "+trace,"mono"));
+  if(lineHash)details.append(el("p","Source line "+line+" SHA-256: "+lineHash,"mono"));
+  else details.append(el("p","The original line could not be verified. Do not use this candidate as evidence.","hint"));
+  return details;
+}
+async function loadResearch(id,seq){
+  const filters=$("research-filter").elements, kind=filters.kind.value;
+  const params=new URLSearchParams({kind,status:kind==="tasks"?filters.status.value:"all",before:researchBefore});
+  try{
+    const data=await api("/projects/"+id+"/research?"+params);
+    if(v.id!==id||v.section!=="research"||seq!==panelSeq)return;
+    researchNext=data.before;
+    $("research-newest").disabled=!researchBefore;
+    $("research-older").disabled=!researchNext;
+    const meta=data.counts.open_tasks+" open / "+data.counts.tasks+" tasks · "+data.counts.conflicts+" disagreements"
+      +(data.paused?" · Research paused. Existing receipts stay available.":"")
+      +(data.counts.refreshed_ns?" · Last collected "+clock(data.counts.refreshed_ns):"");
+    if($("research-meta").textContent!==meta)$("research-meta").textContent=meta;
+    changed("research-results",data.items,()=>list("research-items",data.items.map(x=>{
+      const sub=x.label+" · "+x.field+" · previous "+fmt(x.previous);
+      if(data.kind==="conflicts"){
+        const n=row("Two different proposed dates",sub,badge("Unresolved evidence","neutral"));
+        n.firstElementChild.append(el("p",fmt(x.first_proposed)+" vs "+fmt(x.later_proposed),"resolution"),
+          el("p","Historical notices propose different dates from the same previous date. This is not a ranking or a finding of authority.","hint"),
+          researchEvidence(x.first_run,"Review earlier receipt",x.first_sha256,x.first_line,x.first_line_sha256,x.first_excerpt,x.first_clipped),
+          researchEvidence(x.later_run,"Review later receipt",x.later_sha256,x.later_line,x.later_line_sha256,x.later_excerpt,x.later_clipped));
+        return n;
+      }
+      const [title,guide]=reasonFor(x.hold_reason);
+      const n=row("Verify proposed date",sub,badge(x.review_status==="open"?"Open":"Archived","neutral"));
+      n.firstElementChild.append(el("p","Proposed "+fmt(x.proposed),"resolution"),el("p",title+" · "+guide,"hint"),
+        el("p","Model assessment: "+human(x.doubt)+" (advisory only)","hint"),
+        researchEvidence(x.run,"View notice receipt",x.notice_sha256,x.source_line,x.source_sha256,x.excerpt,x.excerpt_truncated));
+      return n;
+    }),data.mode==="strict"?"No research records in this view.":"Research triage is for verified publisher projects."));
+  }catch(e){
+    if(v.id===id&&v.section==="research"&&seq===panelSeq){
+      $("research-meta").textContent=e.message;
+      $("research-older").disabled=true;
+      delete v.keys["research-results"];
+      list("research-items",[],"Research could not be loaded.");
+    }
+  }
+}
+const researchFilters=$("research-filter").elements;
+$("research-filter").addEventListener("submit",e=>e.preventDefault());
+for(const name of ["kind","status"])researchFilters[name].addEventListener("change",()=>{
+  researchFilters.status.disabled=researchFilters.kind.value!=="tasks";
+  researchBefore="";void loadPanels();
+});
+$("research-newest").addEventListener("click",()=>{researchBefore="";void loadPanels();});
+$("research-older").addEventListener("click",()=>{if(researchNext){researchBefore=researchNext;void loadPanels();}});
 const approvalLabels={active:"Active",consumed:"Used in a revision",revoked:"Revoked",expired:"Expired",stale:"Baseline changed","not-effective":"Not yet effective"};
 let approvalQuery="";
 const approvalUTC=secs=>typeof secs==="number"?new Date(secs*1000).toISOString().replace("T"," ").replace(".000Z"," UTC"):"—";

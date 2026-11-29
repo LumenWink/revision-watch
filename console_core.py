@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import review_queue
+import research_digest
 import signal
 import sqlite3
 import stat
@@ -123,6 +124,7 @@ class Store:
                 advancement.install(db)
                 db.executescript(watch_service.SCHEMA)
                 db.executescript(decision_feed.SCHEMA)
+                research_digest.install(db)
         if start_worker:
             self.start_worker()
 
@@ -1017,6 +1019,7 @@ class Store:
                 if time.monotonic() - last_sweep > 1:
                     self._reap_interrupted()
                     watch_service.recover_interrupted(self)
+                    research_digest.tick(self)
                     last_sweep = time.monotonic()
                 if decision_feed.tick(self):
                     continue
