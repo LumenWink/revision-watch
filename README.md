@@ -11,6 +11,14 @@ execution against disposable data. One workspace stop revokes work across every 
 **LumenWink · Small lights. Bright ideas.**
 Agentware 2026 · Research & Study · MIT · Linux x86_64
 
+## V11 private research workflow
+
+The **Research** tab is automatically populated from verified notice evidence retained by the
+background worker. Tasks and conflicts are advisory records, not changes to the formal schedule.
+A separate controlled sandbox can commit a scoped structured decision without language-model
+authority. It is **not** an integration with a real institution or a production write switch.
+See [two-lane architecture and the sandbox replay](docs/V11-TWO-LANES.md).
+
 ## Product console
 
 The local console manages multiple research projects. Each project owns an independent publisher
