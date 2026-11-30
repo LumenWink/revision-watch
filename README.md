@@ -7,11 +7,13 @@
 
 **A deadline moved. Which deadline?**
 
-A single research announcement can contain several deadlines from different projects.
-Revision Watch reads signed notices locally and prepares review candidates with the original evidence,
-applicable deadlines, and independently recorded approval context. **Verified publisher projects
-are review-only in the default product.** A separate synthetic sandbox demonstrates autonomous
-execution against disposable data. One workspace stop revokes work across every project.
+A local-first research agent for tracking changes, preserving evidence, and staying within its boundaries.
+
+Revision Watch watches a dedicated local inbox, preserves original files and their versions, and turns possible changes and disagreements into a brief you can check. It keeps unverified findings separate from formal deadlines. If you tell it to stop, it can terminate active model work rather than just hiding its output.
+
+[Product site](https://lumenwink.github.io/revision-watch/) · [English demo (2:35)](https://lumenwink.github.io/revision-watch/assets/revision-watch-demo.mp4) · [Observed run evidence](https://lumenwink.github.io/revision-watch/assets/run-evidence.json) · [Reproduce the run](https://lumenwink.github.io/revision-watch/assets/reproduce.md)
+
+![Revision Watch's local product console during a synthetic example run](assets/revision-watch-console.png)
 
 **LumenWink · Small lights. Bright ideas.**
 Agentware 2026 · Research & Study · MIT software · Linux x86_64
