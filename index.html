@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Revision Watch records changes in research notices and keeps formal deadlines under your control.">
 <meta name="color-scheme" content="light dark"><title>Revision Watch · LumenWink</title>
-<link rel="icon" type="image/svg+xml" href="assets/brand/LumenWink_Icon_Color.svg"><link rel="stylesheet" href="assets/site.css"></head>
+<link rel="icon" type="image/svg+xml" href="assets/brand/LumenWink_Icon_Color.svg"><link rel="stylesheet" href="assets/site-layout.css"></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap mast"><a class="brand" href="#" aria-label="Revision Watch, page top">Revision Watch</a><nav aria-label="Page sections"><a href="#evidence">Evidence</a> <a href="#reproduce">Run locally</a></nav></header>
@@ -22,12 +22,22 @@
 </section>
 <section class="screening" aria-labelledby="watch-title">
 <div><p class="kicker">ENGLISH DEMO / ACTUAL RUN</p><h2 id="watch-title">Watch a full run.</h2></div>
+<div class="screening-media">
 <video controls preload="none" playsinline poster="assets/demo-poster.png">
 <source src="assets/revision-watch-demo.mp4" type="video/mp4">
 <a href="assets/revision-watch-demo.mp4">Download the video</a>.
 </video>
-<figure><img style="width:100%;height:auto" loading="lazy" width="1440" height="900" src="assets/revision-watch-console.png" alt="Revision Watch local console, showing a synthetic project in its review-only workspace"><figcaption>Actual local console, captured separately in a synthetic workspace.</figcaption></figure>
+<figure class="console-still">
+  <figcaption>
+    <strong>Actual console / Overview</strong>
+    <span>Actual local console, captured separately in a synthetic workspace.</span>
+  </figcaption>
+  <a class="console-image" href="assets/revision-watch-console-detail.png" aria-label="Open the full-size Revision Watch console screenshot">
+    <img loading="lazy" width="1088" height="680" src="assets/revision-watch-console-detail.png" alt="Revision Watch local console, showing a synthetic project in its review-only workspace">
+  </a>
+</figure>
 <p class="draft">English narration and open captions. The unattended and safety sequences show actual Revision Watch runs. Historical experiments are labeled separately.</p>
+</div>
 </section>
 <section id="evidence" class="segment evidence" aria-labelledby="evidence-title">
 <div><p class="kicker">01 / AN ACTUAL RUN</p><h2 id="evidence-title">Every change has a receipt.</h2>
@@ -54,7 +64,7 @@
 <p class="draft"><a href="https://github.com/LumenWink/revision-watch">Source repository</a> · <a href="https://github.com/LumenWink/revision-watch/blob/main/docs/INSTALL.md">Install guide</a> · <a href="https://github.com/LumenWink/revision-watch/blob/main/LICENSE">MIT software license</a></p></div>
 </section>
 <section class="segment split" aria-labelledby="debut">
-<div><p class="kicker">A NOTE FROM LUMENWINK</p><h2 id="debut">Hello, world. Meet Revision Watch.</h2></div>
+<div><p class="kicker">A NOTE FROM LUMENWINK</p><h2 id="debut">Hello, world.<br> Meet Revision Watch.</h2></div>
 <div><p>Every bright idea starts with a small question.</p>
 <p>Ours was simple: Can an AI agent keep track of what changes while you’re away, without changing things it shouldn’t?</p>
 <p>After 18 rounds of development, several rejected versions, and an independent technical review, we’re introducing Revision Watch, our first open-source project.</p>
