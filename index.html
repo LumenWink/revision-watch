@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Revision Watch records changes in research notices and keeps formal deadlines under your control.">
+<meta name="color-scheme" content="light dark"><title>Revision Watch · LumenWink</title>
+<link rel="icon" type="image/svg+xml" href="assets/brand/LumenWink_Icon_Color.svg"><link rel="stylesheet" href="assets/site.css"></head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap mast"><a class="brand" href="#" aria-label="Revision Watch, page top">Revision Watch</a><nav aria-label="Page sections"><a href="#evidence">Evidence</a> <a href="#reproduce">Run locally</a></nav></header>
+<main id="main" class="wrap">
+<section class="hero" aria-labelledby="headline">
+<picture class="signature">
+  <source media="(max-width: 575px)" srcset="assets/brand/LumenWink_Icon_Color.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/LumenWink_Logo_Full_White.svg">
+  <img src="assets/brand/LumenWink_Logo_Full_Color.svg" alt="LumenWink. Small lights. Bright ideas.">
+</picture>
+<p class="kicker">REVISION WATCH / RESEARCH &amp; STUDY</p>
+<h1 id="headline">Revision Watch</h1><p class="kicker">A deadline moved. Which deadline?</p>
+<p class="lede">Revision Watch watches a local inbox of research notices. It keeps the originals, surfaces disagreements, and prepares a brief you can check before acting.</p>
+<div class="actions"><a class="button" href="#evidence">Trace a disagreement</a><a class="quiet" href="#reproduce">Reproduce the workflow</a></div>
+<p class="draft">This is a static product site. Revision Watch runs on your own computer and does not rewrite formal deadlines in the normal workspace.</p>
+</section>
+<section class="screening" aria-labelledby="watch-title">
+<div><p class="kicker">ENGLISH DEMO / ACTUAL RUN</p><h2 id="watch-title">Watch a full run.</h2></div>
+<video controls preload="none" playsinline poster="assets/demo-poster.png">
+<source src="assets/revision-watch-demo.mp4" type="video/mp4">
+<a href="assets/revision-watch-demo.mp4">Download the video</a>.
+</video>
+<figure><img style="width:100%;height:auto" loading="lazy" width="1440" height="816" src="assets/revision-watch-console.png" alt="Revision Watch local console, showing a synthetic project in its review-only workspace"><figcaption>Actual local console, captured separately in a synthetic workspace.</figcaption></figure>
+<p class="draft">English narration and open captions. The unattended and safety sequences show actual Revision Watch runs. Historical experiments are labeled separately.</p>
+</section>
+<section id="evidence" class="segment evidence" aria-labelledby="evidence-title">
+<div><p class="kicker">01 / AN ACTUAL RUN</p><h2 id="evidence-title">Every change has a receipt.</h2>
+<p>In a three-project run with synthetic notices, the inbox worker recorded five source revisions without per-item approval. An unchanged duplicate created no new record. One apparent disagreement was surfaced. The three formal deadlines stayed unchanged.</p><a class="quiet" download href="assets/example-brief.md">Download the emitted Markdown brief</a> · <a class="quiet" href="assets/run-evidence.json">Sanitized run evidence</a> · <a class="quiet" href="assets/reproduce.md">Reproduction steps</a></div>
+<div class="receipt"><p class="kicker">HARBOUR CODE CHALLENGE · SYNTHETIC</p>
+<dl><div><dt>Registered schedule, unchanged</dt><dd><time datetime="2027-02-02T16:00:00Z">02 Feb 2027 · 16:00 UTC</time></dd></div>
+<div><dt>Organizer-labelled file, unverified</dt><dd><time datetime="2027-02-11T16:00:00Z">11 Feb 2027 · 16:00 UTC</time></dd></div>
+<div><dt>Community file, unverified</dt><dd><time datetime="2027-02-10T16:00:00Z">10 Feb 2027 · 16:00 UTC</time></dd></div></dl>
+<p>Excerpt of a real synthetic run, not a live workspace. The brief retains source hashes and the original lines.</p></div>
+</section>
+<section class="segment split" aria-labelledby="stop-title">
+<div><p class="kicker">02 / CONTROL</p><h2 id="stop-title">Stop the worker,<br>not the screen.</h2></div>
+<div><p>A workspace stop revokes active work and can terminate the local inference process. Queued work is quarantined, not replayed on restart. Clearing the stop does not re-enable projects.</p>
+<p>In a separate disposable lab, signed fixtures exercise actual authorized writes. That workflow is not enabled for real projects.</p></div>
+</section>
+<section class="segment split" aria-labelledby="model-title">
+<div><p class="kicker">03 / ENGINEERING CHOICE</p><h2 id="model-title">A candidate<br>is not a decision.</h2></div>
+<div><p>The local model advises on relevance; deterministic checks govern provenance, project scope and permissions. In one V12 benchmark the model recommended HOLD on all 28 documents. That is not evidence of general language accuracy.</p><p>A separate 1.5B model experiment found more true semantic matches than lexical matching, but also linked five of nine no-match examples. That model and its matching pipeline are not included in this release.</p></div>
+</section>
+<section class="segment split" id="reproduce" aria-labelledby="run-title">
+<div><p class="kicker">04 / REPRODUCE</p><h2 id="run-title">Run it locally.</h2></div>
+<div><p>From the V12 source, on Linux x86_64 with Python 3.10+, Bash, curl, unzip, sha256sum and about 1.2 GB free:</p><pre><code>./scripts/start-console-linux.sh --bootstrap</code></pre>
+<p>Open the numeric loopback link printed in the terminal. First bootstrap fetches a pinned runtime and model. Keep the console on loopback; it is not a hosted multi-user service. macOS and Docker are not verified. Web/RSS observation is experimental and not relied on for this demo.</p>
+<p class="draft"><a href="https://github.com/LumenWink/revision-watch">Source repository</a> · <a href="https://github.com/LumenWink/revision-watch/blob/main/docs/INSTALL.md">Install guide</a> · <a href="https://github.com/LumenWink/revision-watch/blob/main/LICENSE">MIT software license</a></p></div>
+</section>
+<section class="segment split" aria-labelledby="debut">
+<div><p class="kicker">A NOTE FROM LUMENWINK</p><h2 id="debut">Hello, world. Meet Revision Watch.</h2></div>
+<div><p>Every bright idea starts with a small question.</p>
+<p>Ours was simple: Can an AI agent keep track of what changes while you’re away, without changing things it shouldn’t?</p>
+<p>After 18 rounds of development, several rejected versions, and an independent technical review, we’re introducing Revision Watch, our first open-source project.</p>
+<p>It watches. It keeps records. It brings changes to your attention. And when you tell it to stop, it really stops.</p>
+<p>It’s not perfect. But we believe useful AI should be built with curiosity, care, and the courage to admit when something doesn’t work.</p>
+<p>This is our first little light. There are many more to come.</p>
+<p><strong>LumenWink</strong><br><em>Small lights. Bright ideas.</em></p>
+<p><a href="https://github.com/LumenWink/revision-watch">View the source on GitHub</a> · <a href="#watch-title">Watch the demo</a></p></div>
+</section>
+</main>
+<footer class="wrap"><strong>LumenWink</strong><span>Small lights. Bright ideas.</span><a href="BRAND-ASSETS.md">Brand asset notice</a><a href="https://www.agentwarehack.com/brief/">Agentware official brief</a></footer>
+</body></html>

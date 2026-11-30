@@ -1,0 +1,3 @@
+# Revision Watch static demonstration website
+Open `index.html` directly for offline review. No backend, dependencies, analytics, or workspace access. The downloadable brief is actual Revision Watch output from declared synthetic materials. The self-contained narrated demo is included for offline playback. After authorization, publish only the files listed by the release manifest and verify playback without signing in. Do not host or expose the separate local product console.
+The color full signature switches to the supplied reversed white artwork in system dark mode. On a narrow screen the supplied standalone icon replaces the full mark so the tagline lockup is not shrunk below the guide’s minimum. SVGs and transparent PNGs were supplied by LumenWink.

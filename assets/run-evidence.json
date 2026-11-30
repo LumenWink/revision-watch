@@ -1,0 +1,51 @@
+{
+  "scope": "Sanitized excerpt of the real local film run; all input projects and dates are synthetic. A separate fixture verifies process stop.",
+  "frozen_runtime": "de9416c41e49dc43439e8f9b7b180a6a2334ab70",
+  "branded_repository": "d747a5a0133c0bfef13c53be64af730e4a1c5270",
+  "research": {
+    "projects": 3,
+    "ready_revisions": 5,
+    "possible_disagreements": 1,
+    "formal_writes": 0,
+    "brief_seen_at_elapsed_seconds": 8.8858,
+    "received_documents": [
+      {
+        "elapsed_seconds": 1.7142,
+        "document": "organizer.txt",
+        "sha256": "18024d208d5895aa1de9034d62f2b963ea6fe85333653c0aaa9b1fefcdb69023"
+      },
+      {
+        "elapsed_seconds": 1.7143,
+        "document": "community.md",
+        "sha256": "53c267387f44f9c77a21edaef1d3c6c33a93756b9685b176f3c79842944e8289"
+      },
+      {
+        "elapsed_seconds": 1.7144,
+        "document": "schedule.txt",
+        "sha256": "8db7f7822448a8d39163a49332adc7262ee5ba9f43fcde270f58b52a3aab81c8"
+      },
+      {
+        "elapsed_seconds": 1.7144,
+        "document": "working.md",
+        "sha256": "5f3c1f01416334c8316787a262406096122ba3edfd55e784a4b3133c40c24da4"
+      },
+      {
+        "elapsed_seconds": 6.672,
+        "document": "organizer.txt",
+        "sha256": "e8ebbd20e8903a836df72f5ac5f903b6bd683efe6156c8b1b009e7d259015d4b"
+      }
+    ],
+    "source_line_sha256": "9776f38340e0f7225cf83eac5057d232e7fb4a90b5e23f1d6318bad2df7b7d6b",
+    "previous_version_sha256": "18024d208d5895aa1de9034d62f2b963ea6fe85333653c0aaa9b1fefcdb69023",
+    "current_version_sha256": "e8ebbd20e8903a836df72f5ac5f903b6bd683efe6156c8b1b009e7d259015d4b"
+  },
+  "separate_stop": {
+    "worker_exited_verified": true,
+    "audit_stop_to_verified_exit_ms": 49.08,
+    "active_cancelled": true,
+    "pending_quarantined": true,
+    "stop_persisted_after_restart": true,
+    "replayed_jobs": 0,
+    "formal_writes": 0
+  }
+}
